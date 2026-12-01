@@ -159,6 +159,12 @@ export async function fetchIssuedBrandNamesForSourceCoa(
   return { names, byName };
 }
 
+function isLiveAtlasHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'atlasanalyticlab.com' || host.endsWith('.atlasanalyticlab.com');
+}
+
 /** Clone an issued COA onto another of the owner's COA profiles (fee: POST_ISSUE_BRAND_FEE). */
 export async function purchaseBrandedCoaCopy(opts: {
   sourceCoaId: string;
@@ -173,8 +179,11 @@ export async function purchaseBrandedCoaCopy(opts: {
   // Card payments are only verified by the API; the RPC must never issue a card-paid copy.
   const cardPayment = opts.paymentMethod === 'card';
   const cardUnavailable = 'Card checkout is unavailable right now. Please try again later.';
+  const live = isLiveAtlasHost();
+  let apiReached = false;
 
-  // Prefer the Vercel API (service-role clone). Local Vite has no /api — fall through to RPC.
+  // Prefer the Vercel API (service-role clone). It skips the old DB 5-brand cap.
+  // On the live site, never fall through to the capped RPC.
   try {
     const res = await fetch('/api/clone-coa-for-brand', {
       method: 'POST',
@@ -191,23 +200,25 @@ export async function purchaseBrandedCoaCopy(opts: {
     });
     const contentType = res.headers.get('content-type') || '';
     const isJson = contentType.includes('application/json');
-    // Local Vite serves the SPA HTML for unknown /api paths — treat as "no API".
     if (!isJson) {
-      if (cardPayment) {
-        throw new Error(cardUnavailable);
-      } else if (res.status === 404 || res.status === 200) {
-        // Fall through to the database RPC.
+      if (cardPayment || live) {
+        throw new Error(cardPayment ? cardUnavailable : 'Additional COA checkout API did not respond. Hard-refresh and try again.');
+      }
+      if (res.status === 404 || res.status === 200) {
+        // Local Vite serves SPA HTML for unknown /api — fall through to RPC.
       } else {
         throw new Error('Could not create the branded COA. Please try again.');
       }
-    } else if (res.status !== 404 || cardPayment) {
+    } else {
+      apiReached = true;
       const payload = await res.json().catch(() => ({})) as Record<string, unknown>;
       const apiError = typeof payload.error === 'string' ? payload.error.trim() : '';
-      // Missing serverless keys — use the database function instead of blocking checkout.
-      if (!res.ok && !cardPayment && /not configured|missing Supabase keys/i.test(apiError)) {
-        // Fall through to RPC.
-      } else if (!res.ok) {
-        throw new Error(apiError || 'Could not create the branded COA.');
+      if (!res.ok) {
+        if (!live && !cardPayment && /not configured|missing Supabase keys/i.test(apiError)) {
+          // Fall through to RPC for local/dev prepaid/free only.
+        } else {
+          throw new Error(apiError || 'Could not create the branded COA.');
+        }
       } else {
         const slug = typeof payload.slug === 'string' ? payload.slug : '';
         if (!slug) throw new Error('Could not create the branded COA.');
@@ -220,14 +231,21 @@ export async function purchaseBrandedCoaCopy(opts: {
       }
     }
   } catch (err) {
-    // Network / missing local API — try RPC next. Real API errors already threw above.
+    if (live || apiReached) throw err;
     const networkError = err instanceof TypeError
       || (err instanceof Error && /Failed to fetch|NetworkError|Load failed/i.test(err.message));
     if (!networkError) throw err;
     if (cardPayment) throw new Error(cardUnavailable);
   }
-  if (cardPayment) throw new Error(cardUnavailable);
+  if (cardPayment || live) {
+    throw new Error(
+      cardPayment
+        ? cardUnavailable
+        : 'Additional COA checkout is temporarily unavailable. Hard-refresh atlasanalyticlab.com and try again.',
+    );
+  }
 
+  // Local/dev only — DB RPC still has a legacy 5-brand cap until the migration is applied.
   const { data, error } = await supabase.rpc('clone_coa_for_brand', {
     p_source_coa_id: opts.sourceCoaId,
     p_company_id: opts.companyId,
@@ -241,7 +259,7 @@ export async function purchaseBrandedCoaCopy(opts: {
       missing
         ? 'Additional COA checkout is not available in this environment yet. Use the live site, or ask Atlas to enable it.'
         : capped
-          ? 'Could not reach the live Additional COA checkout. Hard-refresh atlasanalyticlab.com and try again — there is no brand limit anymore.'
+          ? 'This local database still has the old 5-brand COA cap. Use atlasanalyticlab.com (uncapped API) instead.'
           : already
             ? 'That brand already has a COA for this sample. Pick a different brand, or open the existing certificate from your portal.'
             : error.message,
