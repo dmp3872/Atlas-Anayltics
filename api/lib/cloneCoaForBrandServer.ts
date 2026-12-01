@@ -3,6 +3,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export const POST_ISSUE_BRAND_FEE_SERVER = 50;
 const MAX_BRANDS = 5;
 
+/** Accounts with no branded-COA copy cap (Valor / demo client portal). */
+const UNLIMITED_BRANDED_COA_EMAILS = new Set([
+  'client@atlaslabs.test',
+]);
+
+function hasUnlimitedBrandedCoas(email: string | null | undefined): boolean {
+  return UNLIMITED_BRANDED_COA_EMAILS.has((email || '').trim().toLowerCase());
+}
+
 export type CloneCoaBrandResult = {
   id: string;
   slug: string;
@@ -97,7 +106,9 @@ export async function cloneCoaForBrandServer(opts: {
   }
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
-  if (list.length >= MAX_BRANDS) {
+  const { data: authUser } = await opts.admin.auth.admin.getUserById(opts.userId);
+  const unlimited = hasUnlimitedBrandedCoas(authUser.user?.email);
+  if (!unlimited && list.length >= MAX_BRANDS) {
     throw new Error('This sample already has the maximum number of branded COAs.');
   }
   if (list.some(c =>
