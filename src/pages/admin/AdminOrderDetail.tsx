@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, CalendarClock, CheckCircle, CheckCircle2, Clock,
-  DollarSign, Fingerprint, Package, PackageCheck, Printer, Zap,
+  DollarSign, Fingerprint, FlaskConical, ImagePlus, Package, PackageCheck, Printer, Zap,
 } from 'lucide-react';
 import { AdminDetailChrome } from '../../components/admin/AdminShell';
 import ActivityLog from '../../components/admin/ActivityLog';
 import PriorityBanner from '../../components/lab/PriorityBanner';
 import PrintPackButton from '../../components/lab/PrintPackButton';
+import CoaPdfPrepModal from '../../components/lab/CoaPdfPrepModal';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
 import {
-  LabPriority, Order, OrderSample, OrderStatus, OrderStatusHistoryEntry,
+  COA, LabPriority, Order, OrderSample, OrderStatus, OrderStatusHistoryEntry,
 } from '../../lib/types';
 import {
   formatCurrency, formatDateTime, formatDate, ORDER_STATUS_LABELS,
@@ -25,6 +26,9 @@ import {
   LAB_PRIORITIES, LAB_PRIORITY_LABELS, LAB_PRIORITY_STYLES,
   normalizeLabPriority, orderLabPriority,
 } from '../../lib/labQueue';
+import { canPrepareCoa, COA_WORKFLOW_LABELS, coaWorkflowStage } from '../../lib/coaWorkflow';
+import { COA_LIST_COLUMNS } from '../../lib/coaSelect';
+import { hydrateCoaImages } from '../../lib/coaImages';
 import OrderStatusPipeline from '../../components/order/OrderStatusPipeline';
 import OrderNotesThread from '../../components/order/OrderNotesThread';
 import OrderActionChecklist from '../../components/order/OrderActionChecklist';
@@ -45,6 +49,7 @@ export default function AdminOrderDetail() {
   const { user, profile } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [samples, setSamples] = useState<OrderSample[]>([]);
+  const [coas, setCoas] = useState<COA[]>([]);
   const [history, setHistory] = useState<OrderStatusHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -55,6 +60,8 @@ export default function AdminOrderDetail() {
   const [receiveNoteBySample, setReceiveNoteBySample] = useState<Record<string, string>>({});
   const [etaBySample, setEtaBySample] = useState<Record<string, string>>({});
   const [etaSaving, setEtaSaving] = useState(false);
+  const [prepCoa, setPrepCoa] = useState<COA | null>(null);
+  const [postReceiveSampleId, setPostReceiveSampleId] = useState<string | null>(null);
   const defaultReceivedBy = (profile?.full_name || '').trim();
 
   function receivedByFor(sampleId: string) {
@@ -75,9 +82,29 @@ export default function AdminOrderDetail() {
     if (orderRes.data) {
       const { order_samples, ...rest } = orderRes.data as Order & { order_samples?: OrderSample[] };
       setOrder(rest as Order);
-      setSamples((order_samples ?? []).sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
+      const nextSamples = (order_samples ?? []).sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+      setSamples(nextSamples);
+      const sampleIds = nextSamples.map(s => s.id);
+      if (sampleIds.length) {
+        const [byOrder, bySample] = await Promise.all([
+          supabase.from('coas').select(COA_LIST_COLUMNS).eq('order_id', id),
+          supabase.from('coas').select(COA_LIST_COLUMNS).in('sample_id', sampleIds),
+        ]);
+        const byId = new Map<string, COA>();
+        for (const row of [...(byOrder.data || []), ...(bySample.data || [])] as unknown as COA[]) {
+          byId.set(row.id, row);
+        }
+        setCoas(
+          [...byId.values()]
+            .sort((a, b) => new Date(b.created_at || b.issued_at || 0).getTime() - new Date(a.created_at || a.issued_at || 0).getTime())
+            .map(hydrateCoaImages),
+        );
+      } else {
+        setCoas([]);
+      }
     } else {
       setOrder(null);
+      setCoas([]);
     }
     setHistory(hist);
   }
@@ -272,11 +299,12 @@ export default function AdminOrderDetail() {
       setMsg({ type: 'error', text: error.message });
     } else {
       const code = updated?.accession_number?.trim();
+      setPostReceiveSampleId(sample.id);
       setMsg({
         type: 'success',
         text: code
-          ? `${sample.display_name || sample.sample_name} received · LIMS ID ${code} (by ${receivedBy}) — ETA ${etaYmd}.`
-          : `${sample.display_name || sample.sample_name} received (by ${receivedBy}) — ETA ${etaYmd}.`,
+          ? `${sample.display_name || sample.sample_name} received · LIMS ID ${code} (by ${receivedBy}) — ETA ${etaYmd}. You can start the COA and add vial images next.`
+          : `${sample.display_name || sample.sample_name} received (by ${receivedBy}) — ETA ${etaYmd}. You can start the COA and add vial images next.`,
       });
       await reload();
     }
@@ -323,7 +351,17 @@ export default function AdminOrderDetail() {
             msg.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'
           }`}>
             {msg.type === 'success' ? <CheckCircle size={16} className="flex-shrink-0 mt-0.5" /> : <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />}
-            {msg.text}
+            <div className="flex-1 space-y-2">
+              <p>{msg.text}</p>
+              {msg.type === 'success' && postReceiveSampleId && (
+                <Link
+                  to={`/lab?tab=issue&sample=${postReceiveSampleId}`}
+                  className="inline-flex items-center gap-1.5 btn-primary text-xs py-1.5"
+                >
+                  <FlaskConical size={12} /> Start COA / add vial images
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -556,6 +594,9 @@ export default function AdminOrderDetail() {
             samples.map(sample => {
               const canReceive = sample.status === 'awaiting_sample';
               const receivedByName = sampleReceivedBy(sample);
+              const sampleCoas = coas.filter(c => c.sample_id === sample.id || (!c.sample_id && c.order_id === order.id && c.sample_name === sample.sample_name));
+              const primaryCoa = sampleCoas[0] || null;
+              const inLab = sample.status !== 'awaiting_sample';
               return (
                 <div key={sample.id} className="border border-atlas-border rounded-xl p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -568,6 +609,9 @@ export default function AdminOrderDetail() {
                         {sample.vial_count} vial{sample.vial_count === 1 ? '' : 's'}
                         {sample.accession_number && <> · LIMS ID {sample.accession_number}</>}
                         {receivedByName && <> · Received by {receivedByName}</>}
+                        {primaryCoa && (
+                          <> · COA {primaryCoa.slug} · {COA_WORKFLOW_LABELS[coaWorkflowStage(primaryCoa)]}</>
+                        )}
                       </p>
                     </div>
                     <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border bg-neutral-100 text-neutral-600 border-neutral-200 flex-shrink-0">
@@ -596,6 +640,65 @@ export default function AdminOrderDetail() {
                       ))}
                     </select>
                   </div>
+
+                  {inLab && (
+                    <div className="rounded-lg border border-atlas-border bg-neutral-50/70 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-black flex items-center gap-1">
+                        <FlaskConical size={12} className="text-brand-600" /> COA & images
+                      </p>
+                      <p className="text-[11px] text-neutral-600">
+                        Admins can start the certificate after intake and upload vial / HPLC images from here or Lab Issue.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {!primaryCoa ? (
+                          <Link
+                            to={`/lab?tab=issue&sample=${sample.id}`}
+                            className="btn-primary text-xs py-1.5 gap-1"
+                          >
+                            <FlaskConical size={12} /> Start COA
+                          </Link>
+                        ) : (
+                          <>
+                            {canPrepareCoa(primaryCoa) && (
+                              <button
+                                type="button"
+                                onClick={() => setPrepCoa(primaryCoa)}
+                                className="btn-primary text-xs py-1.5 gap-1"
+                              >
+                                <ImagePlus size={12} /> Prepare / vial images
+                              </button>
+                            )}
+                            <Link
+                              to={`/lab?tab=issue&sample=${sample.id}`}
+                              className="btn-outline text-xs py-1.5 gap-1"
+                            >
+                              <FlaskConical size={12} /> Open Issue form
+                            </Link>
+                            <Link
+                              to={`/lab?tab=workflow&coa=${primaryCoa.id}&prepare=1`}
+                              className="btn-outline text-xs py-1.5 gap-1"
+                            >
+                              Open in Lab workflow
+                            </Link>
+                            {primaryCoa.slug && (
+                              <Link
+                                to={`/coa/${primaryCoa.slug}`}
+                                className="btn-outline text-xs py-1.5 gap-1"
+                              >
+                                Open COA
+                              </Link>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      {sampleCoas.length > 1 && (
+                        <p className="text-[10px] text-neutral-500">
+                          {sampleCoas.length} certificates on this sample
+                          {sampleCoas.slice(1).map(c => ` · ${c.slug}`).join('')}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {canReceive && (
                     <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-3 space-y-2">
@@ -701,6 +804,22 @@ export default function AdminOrderDetail() {
           )}
         </div>
       </div>
+
+      {prepCoa && (
+        <CoaPdfPrepModal
+          coa={prepCoa}
+          sampleMetadata={
+            prepCoa.sample_id
+              ? (samples.find(s => s.id === prepCoa.sample_id)?.metadata ?? null)
+              : null
+          }
+          onClose={() => setPrepCoa(null)}
+          onSaved={updated => {
+            setCoas(prev => prev.map(c => (c.id === updated.id ? hydrateCoaImages(updated) : c)));
+            setPrepCoa(hydrateCoaImages(updated));
+          }}
+        />
+      )}
     </AdminDetailChrome>
   );
 }
