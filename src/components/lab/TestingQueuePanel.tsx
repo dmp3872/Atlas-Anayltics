@@ -72,11 +72,12 @@ function sampleExportFields(sample: OrderSample) {
 
 async function copySampleFields(sample: OrderSample): Promise<boolean> {
   const { limsId, sampleName, lot } = sampleExportFields(sample);
+  // One line, tab-separated so paste lands in three cells: Lot | LIMS ID | Sample name
   const text = [
-    `LIMS ID\t${limsId || '—'}`,
-    `Sample name\t${sampleName || '—'}`,
-    `Lot\t${lot || '—'}`,
-  ].join('\n');
+    `Lot ${lot || '—'}`,
+    `LIMS ID ${limsId || '—'}`,
+    `Sample name ${sampleName || '—'}`,
+  ].join('\t');
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -286,7 +287,7 @@ export default function TestingQueuePanel({
                           }
                         }}
                         className="btn-outline text-[11px] py-1 px-2 gap-1"
-                        title="Copy LIMS ID, sample name, and lot"
+                        title="Copy Lot, LIMS ID, and sample name (one line, tab-separated)"
                       >
                         {copiedSampleId === sample.id ? <Check size={11} /> : <Copy size={11} />}
                         {copiedSampleId === sample.id ? 'Copied' : 'Copy'}
