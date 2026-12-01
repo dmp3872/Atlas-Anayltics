@@ -76,22 +76,22 @@ export function sampleCodeExample(createdAt: Date | string | number = new Date()
 
 /**
  * Accepts:
- * - current YYMMDD-NNNNNN (260917-482915)
- * - prior YYMMDD-XXXXXX (260917-K7M4Q9)
+ * - current YYMMDD-NNNNNN / YYMMDD-XXXXXX (260917-482915, 261130-713767, 260917-K7M4Q9)
  * - prior YYMM-XXXXXX (2608-K7M4Q9)
  * - brief YY-MM-XXXXXX (26-08-K7M4Q9) from the intermediate format
  * - legacy YY-XXXXXX (26-K7M4Q9)
+ *
+ * Validation allows A–Z and 0–9 in the token so already-assigned numeric IDs
+ * (including 0/1) can issue. New codes still come from generateSampleCode.
  */
 export function isValidSampleCode(code: string): boolean {
   const normalized = (code || '').trim().toUpperCase();
-  const alpha = SAMPLE_CODE_ALPHABET;
-  const numeric = new RegExp(`^\\d{6}-\\d{${RANDOM_LEN}}$`);
-  const withDay = new RegExp(`^\\d{6}-[${alpha}]{${RANDOM_LEN}}$`);
-  const monthOnly = new RegExp(`^\\d{4}-[${alpha}]{${RANDOM_LEN}}$`);
-  const dashedYm = new RegExp(`^\\d{2}-\\d{2}-[${alpha}]{${RANDOM_LEN}}$`);
-  const legacy = new RegExp(`^\\d{2}-[${alpha}]{${RANDOM_LEN}}$`);
-  return numeric.test(normalized)
-    || withDay.test(normalized)
+  const token = `[A-Z0-9]{${RANDOM_LEN}}`;
+  const withDay = new RegExp(`^\\d{6}-${token}$`);
+  const monthOnly = new RegExp(`^\\d{4}-${token}$`);
+  const dashedYm = new RegExp(`^\\d{2}-\\d{2}-${token}$`);
+  const legacy = new RegExp(`^\\d{2}-${token}$`);
+  return withDay.test(normalized)
     || monthOnly.test(normalized)
     || dashedYm.test(normalized)
     || legacy.test(normalized);

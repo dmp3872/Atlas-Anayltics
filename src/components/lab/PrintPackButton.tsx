@@ -5,6 +5,7 @@ import { formatDateTime } from '../../lib/utils';
 import { LAB_PRINT_PACK_ENABLED } from '../../lib/labFeatures';
 import { orderedVialCount } from '../../lib/orderCatalog';
 import { downloadZebraPrintPack } from '../../lib/zebraLabels';
+import { parseSampleMetadata } from '../../lib/coaPanels';
 
 interface Props {
   order: Order;
@@ -30,6 +31,7 @@ export default function PrintPackButton({
 
   const code = (accession || sample.accession_number || '').trim().toUpperCase();
   const name = sample.display_name || sample.sample_name;
+  const lot = (parseSampleMetadata(sample.metadata).batch_number || '').trim();
   const vials = Math.max(
     1,
     Number(sample.vial_count) || 0,
@@ -43,6 +45,7 @@ export default function PrintPackButton({
     }
 
     const origin = window.location.origin;
+    const lotLine = lot ? `<div class="lot">Lot ${escapeHtml(lot)}</div>` : '';
     const vialLabels = Array.from({ length: vials }, (_, i) => {
       const vialNo = `V${i + 1}`;
       const vialId = `${code}-${vialNo}`;
@@ -56,6 +59,7 @@ export default function PrintPackButton({
             <div class="code">${escapeHtml(code)}</div>
             <div class="vial-id">${escapeHtml(vialId)}</div>
             <div class="name">${escapeHtml(name)}</div>
+            ${lotLine}
             <div class="meta">${escapeHtml(order.order_number)} · ${escapeHtml(order.company_name || '')}</div>
           </div>
           <div class="vial-qr">
@@ -97,6 +101,7 @@ export default function PrintPackButton({
     .vial-label .code { font-family: ui-monospace, monospace; font-size: 18px; font-weight: 800; letter-spacing: .06em; }
     .vial-label .vial-id { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 700; margin-top: 2px; }
     .vial-label .name { font-size: 12px; font-weight: 600; margin-top: 4px; word-break: break-word; }
+    .vial-label .lot { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; margin-top: 2px; }
     .vial-label .meta { font-size: 10px; color: #555; margin-top: 2px; }
     .vial-qr { flex-shrink: 0; text-align: center; }
     .vial-qr img { display: block; width: 88px; height: 88px; background: #fff; }
@@ -125,6 +130,7 @@ export default function PrintPackButton({
         <div class="tiny muted">ATLAS ANALYTICS · LIMS ID</div>
         <div class="code">${escapeHtml(code)}</div>
         <div class="name">${escapeHtml(name)}</div>
+        ${lot ? `<div class="lot" style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;margin-top:4px">Lot ${escapeHtml(lot)}</div>` : ''}
         <div class="muted">${escapeHtml(order.company_name || '—')} · ${escapeHtml(order.order_number)}</div>
         <div class="muted" style="margin-top:4px">${vials} vial${vials === 1 ? '' : 's'} · V1–V${vials}</div>
       </div>
@@ -141,6 +147,7 @@ export default function PrintPackButton({
     <table>
       <tr><td>Company</td><td>${escapeHtml(order.company_name || '—')}</td></tr>
       <tr><td>Sample</td><td>${escapeHtml(name)}</td></tr>
+      <tr><td>Lot</td><td>${escapeHtml(lot || '—')}</td></tr>
       <tr><td>LIMS ID</td><td>${escapeHtml(code)}</td></tr>
       <tr><td>Vials</td><td>${vials} (labels V1–V${vials})</td></tr>
       <tr><td>Ship to</td><td>${escapeHtml(ATLAS_SHIP_TO.name)}<br/>${escapeHtml(ATLAS_SHIP_TO.line1)}<br/>${escapeHtml(`${ATLAS_SHIP_TO.city}, ${ATLAS_SHIP_TO.state} ${ATLAS_SHIP_TO.zip}`)}</td></tr>
@@ -191,6 +198,7 @@ export default function PrintPackButton({
         companyName: order.company_name || '',
         orderNumber: order.order_number,
         vialCount: vials,
+        lot: lot || undefined,
         verifyBaseUrl: window.location.origin,
       },
       `${code || order.order_number}-zebra`,

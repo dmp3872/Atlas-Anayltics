@@ -18,6 +18,7 @@ export type ZebraPackInput = {
   companyName: string;
   orderNumber: string;
   vialCount: number;
+  lot?: string;
   /** Origin used for QR verify links, e.g. https://atlasanalyticlab.com */
   verifyBaseUrl?: string;
 };
@@ -63,7 +64,10 @@ function limsLabelZpl(input: ZebraPackInput): string {
     `^FO${m},${m}^A0N,${small},${small}^FDATLAS ANALYTICS - LIMS ID^FS`,
     `^FO${m},${m + small + 4}^A0N,${big},${big}^FD${code}^FS`,
     `^FO${m},${m + small + big + 8}^A0N,${small},${small}^FD${zplText(input.sampleName, 28)}^FS`,
-    `^FO${m},${m + small * 2 + big + 10}^A0N,${small},${small}^FD${zplText(`${input.companyName} | ${input.orderNumber}`, 32)}^FS`,
+    ...(input.lot
+      ? [`^FO${m},${m + small * 2 + big + 8}^A0N,${small},${small}^FD${zplText(`Lot ${input.lot}`, 28)}^FS`]
+      : []),
+    `^FO${m},${m + small * (input.lot ? 3 : 2) + big + 10}^A0N,${small},${small}^FD${zplText(`${input.companyName} | ${input.orderNumber}`, 32)}^FS`,
     `^FO${w - qr - m},${m}^BQN,2,3^FDQA,${qrData}^FS`,
     '^XZ',
   ].join('\n');
@@ -90,6 +94,9 @@ function vialLabelZpl(input: ZebraPackInput, index: number, total: number): stri
     `^FO${m},${m + small + 2}^A0N,${big},${big}^FD${code}^FS`,
     `^FO${m},${m + small + big + 4}^A0N,${small},${small}^FD${vialId}^FS`,
     `^FO${m},${m + small * 2 + big + 6}^A0N,${small},${small}^FD${zplText(input.sampleName, 16)}^FS`,
+    ...(input.lot
+      ? [`^FO${m},${m + small * 3 + big + 6}^A0N,${small},${small}^FD${zplText(`Lot ${input.lot}`, 16)}^FS`]
+      : []),
     `^FO${Math.max(m, w - dots(0.55))},${m}^BQN,2,2^FDQA,${qrData}^FS`,
     '^XZ',
   ].join('\n');
