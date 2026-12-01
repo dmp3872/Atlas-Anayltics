@@ -418,12 +418,15 @@ export async function trimImageWhitespace(
 }
 
 /**
- * Crop studio whitespace, then fit the whole vial (cap to base) centered in a portrait frame.
- * Never crops the vial itself, so running it again on an already-prepared image is safe
- * (it runs at save, page load, and PDF export).
+ * Crop studio whitespace, then zoom/center the vial into a portrait frame so it
+ * fills the certificate (and preview) box instead of floating in empty space.
  */
+/** Extra cover zoom for vial product shots on certificates. 1 = exact cover-fit. */
+export const COA_VIAL_ZOOM = 1;
+
 export async function prepareVialImage(src: string): Promise<string> {
-  const trimmed = await trimImageWhitespace(src, { padRatio: 0.03, threshold: 248 });
+  // Keep a bit more studio margin so the vial isn't cropped edge-to-edge.
+  const trimmed = await trimImageWhitespace(src, { padRatio: 0.05, threshold: 248 });
   const dataUrl = trimmed || (await resolveImageAsDataUrl(src));
   if (!dataUrl) return '';
 
@@ -444,7 +447,8 @@ export async function prepareVialImage(src: string): Promise<string> {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, outW, outH);
 
-    const scale = Math.min(outW / iw, outH / ih);
+    // Cover-fit into the portrait frame (no extra zoom — show more of the vial).
+    const scale = Math.max(outW / iw, outH / ih) * COA_VIAL_ZOOM;
     const dw = iw * scale;
     const dh = ih * scale;
     const dx = (outW - dw) / 2;

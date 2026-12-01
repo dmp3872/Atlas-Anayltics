@@ -6,14 +6,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { COA } from '../lib/types';
-import { formatCurrency, formatDate } from '../lib/utils';
+import { formatDate } from '../lib/utils';
 import { verifyCoaIntegrity } from '../lib/coaVerify';
 import { hydrateCoaImages, prepareVialImage, readCoaPdfStats, resolveCoaHeaderLogo, resolveCoaWatermark } from '../lib/coaImages';
 import { matrixTypeFromSampleMetadata } from '../lib/coaPanels';
 import { partitionCoaPanels, panelStatusLabel, panelStatusToneClass, resolvePanelPass, formatCoaResultDisplay, isEndotoxinPanelName, endotoxinConformityLabel } from '../lib/coaDisplayPanels';
 import { fetchCoaByCode, fetchImagesByCode } from '../lib/publicCoa';
 import { formatCoaDecimal, parseAssayMethod, ASSAY_METHOD_LABELS, assayMethodFromPanels, hydrateMultiVialPanelResults, resolveCasNumber, applyQuantityUnit, coaShowsChromatogram, coaIsPhOnly, appendSterilityResultDate, sterilityResultEnteredAtFromSummary } from '../lib/labCoaForm';
-import { labelClaimFromSummary, netContentSpecificationDisplay, POST_ISSUE_BRAND_FEE } from '../lib/orderCatalog';
+import { labelClaimFromSummary, netContentSpecificationDisplay } from '../lib/orderCatalog';
 import { compressImageDataUrl } from '../lib/imageCompress';
 import { coaDigitalPdfFilename, downloadCoaPdfFromElement } from '../lib/coaPdf';
 import { coaHasDirectorSignature, coaSignatureProgress, coaWorkflowStage } from '../lib/coaWorkflow';
@@ -211,7 +211,7 @@ export default function COADetail() {
         if (cancelled) return;
 
         const rawVial = imgRow?.vial_image || hydrated.vial_image || '';
-        // Trim margins and center the whole vial in the certificate frame.
+        // Crop + zoom so the vial fills/centers in the certificate frame.
         const preparedVial = rawVial ? await prepareVialImage(rawVial) : '';
         // Header logo: keep the original src for display. Re-compressing large brand PNGs
         // can return '' and wipe the client mark from the certificate + PNG export.
@@ -564,7 +564,7 @@ export default function COADetail() {
                   <img
                     src={coa.vial_image}
                     alt="Sample vial"
-                    className="block w-full h-full min-h-[7.5rem] object-contain object-center"
+                    className="block w-full h-full min-h-[7.5rem] object-cover object-center"
                   />
                 </div>
                 {vialSizeBadge ? (
@@ -842,7 +842,7 @@ export default function COADetail() {
                 onClick={() => setBrandModalOpen(true)}
                 className="btn-outline flex-1 gap-2 justify-center"
               >
-                <Building2 size={16} /> Additional COA{POST_ISSUE_BRAND_FEE > 0 ? ` ${formatCurrency(POST_ISSUE_BRAND_FEE)}` : ''}
+                <Building2 size={16} /> Additional COA $50
               </button>
             )}
             <button
