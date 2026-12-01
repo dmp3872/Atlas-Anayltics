@@ -484,7 +484,7 @@ function paintLiveImagesOntoCanvas(
     if (!(opacity > 0.01)) return;
 
     // Paint into the visible photo frame (not a CSS-scaled img bbox) so a
-    // scale-[1.06] vial does not cover the 3 mL label or info rows above.
+    // Vial cover-fit should not spill over the 3 mL label or info rows above.
     const frame = img.parentElement;
     const frameStyle = frame ? window.getComputedStyle(frame) : null;
     const useFrame = Boolean(
@@ -831,12 +831,12 @@ function drawContainedImage(
   });
 }
 
-/** Fill the rect (cover), zoomed slightly, centered — for vial product shots. */
+/** Fill the rect (cover), centered — for vial product shots. */
 function drawCoveredImage(
   page: PDFPage,
   image: PDFImage,
   rect: { x: number; y: number; width: number; height: number },
-  zoom = 1.12,
+  zoom = 1,
 ) {
   const { width: iw, height: ih } = image;
   const scale = Math.max(rect.width / iw, rect.height / ih) * zoom;
@@ -1105,7 +1105,7 @@ export async function buildCoaPdfBytes(coa: COA): Promise<Uint8Array> {
         y: frame.y + VIAL_PHOTO_INSET,
         width: frame.width - VIAL_PHOTO_INSET * 2,
         height: frame.height - VIAL_PHOTO_INSET * 2,
-      }, 1.1);
+      }, 1);
     }
   }
 
