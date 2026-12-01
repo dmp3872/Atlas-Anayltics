@@ -38,7 +38,10 @@ export async function cloneCoaForBrandServer(opts: {
   companyId: string;
   paymentMethod: string;
 }): Promise<CloneCoaBrandResult> {
-  const paymentMethod = opts.paymentMethod.trim().toLowerCase();
+  // Accept legacy 'free' from older clients as a simulated card checkout.
+  const paymentMethod = opts.paymentMethod.trim().toLowerCase() === 'free'
+    ? 'card'
+    : opts.paymentMethod.trim().toLowerCase();
   if (!['card', 'crypto', 'prepaid'].includes(paymentMethod)) {
     throw new Error('Invalid payment method.');
   }
@@ -83,11 +86,27 @@ export async function cloneCoaForBrandServer(opts: {
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
   // No branded-copy count cap — clients may issue as many brand variants as they need.
-  if (list.some(c =>
+  // If this brand was already issued (including a prior attempt), return that COA
+  // instead of failing so the UI isn't stuck on a "create again" error.
+  const existingForBrand = list.find(c =>
     c.id !== src.id
     && String(c.company_name || '').trim().toLowerCase() === String(company.name || '').trim().toLowerCase()
-  )) {
-    throw new Error(`A COA for ${company.name} already exists for this sample.`);
+  );
+  if (existingForBrand) {
+    const { data: existingRow, error: existingErr } = await opts.admin
+      .from('coas')
+      .select('id, slug, company_name')
+      .eq('id', existingForBrand.id)
+      .maybeSingle();
+    if (existingErr || !existingRow?.slug) {
+      throw new Error(`A COA for ${company.name} already exists for this sample.`);
+    }
+    return {
+      id: String(existingRow.id),
+      slug: String(existingRow.slug),
+      company_name: String(existingRow.company_name || company.name),
+      fee: 0,
+    };
   }
 
   if (paymentMethod === 'prepaid') {

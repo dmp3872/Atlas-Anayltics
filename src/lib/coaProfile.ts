@@ -125,6 +125,39 @@ export interface BrandedCoaCloneResult {
   fee: number;
 }
 
+/** Brand names (lowercase) that already have a COA for the same sample as sourceCoaId. */
+export async function fetchIssuedBrandNamesForSourceCoa(
+  sourceCoaId: string,
+): Promise<{ names: Set<string>; byName: Map<string, { id: string; slug: string }> }> {
+  const names = new Set<string>();
+  const byName = new Map<string, { id: string; slug: string }>();
+  const { data: src, error: srcErr } = await supabase
+    .from('coas')
+    .select('id, sample_id, sample_name, batch_number, user_id')
+    .eq('id', sourceCoaId)
+    .maybeSingle();
+  if (srcErr || !src) return { names, byName };
+
+  let q = supabase
+    .from('coas')
+    .select('id, slug, company_name')
+    .eq('user_id', src.user_id)
+    .neq('id', sourceCoaId);
+  if (src.sample_id) {
+    q = q.eq('sample_id', src.sample_id);
+  } else {
+    q = q.eq('sample_name', src.sample_name).eq('batch_number', src.batch_number);
+  }
+  const { data } = await q;
+  for (const row of data || []) {
+    const key = String(row.company_name || '').trim().toLowerCase();
+    if (!key) continue;
+    names.add(key);
+    byName.set(key, { id: String(row.id), slug: String(row.slug || '') });
+  }
+  return { names, byName };
+}
+
 /** Clone an issued COA onto another of the owner's COA profiles after the $50 fee. */
 export async function purchaseBrandedCoaCopy(opts: {
   sourceCoaId: string;
@@ -135,7 +168,8 @@ export async function purchaseBrandedCoaCopy(opts: {
   const token = sessionData.session?.access_token;
   if (!token) throw new Error('Sign in to purchase an additional COA.');
 
-  // Prefer the Vercel API (service-role clone). Local Vite has no /api — fall through to RPC.
+  // Prefer the Vercel API (service-role clone). It skips the old DB 5-brand cap.
+  // Only fall through to RPC when the API route is genuinely missing (local Vite).
   try {
     const res = await fetch('/api/clone-coa-for-brand', {
       method: 'POST',
@@ -184,6 +218,7 @@ export async function purchaseBrandedCoaCopy(opts: {
     }
   }
 
+  // Live site should never need this path; keep for local/dev only.
   const { data, error } = await supabase.rpc('clone_coa_for_brand', {
     p_source_coa_id: opts.sourceCoaId,
     p_company_id: opts.companyId,
@@ -192,12 +227,15 @@ export async function purchaseBrandedCoaCopy(opts: {
   if (error) {
     const missing = /could not find the function|schema cache/i.test(error.message);
     const capped = /maximum number of branded/i.test(error.message);
+    const already = /already exists for this sample/i.test(error.message);
     throw new Error(
       missing
         ? 'Additional COA checkout is not available in this environment yet. Use the live site, or ask Atlas to enable it.'
         : capped
-          ? 'Additional brand COAs need the live Atlas checkout API. Refresh and try again on atlasanalyticlab.com.'
-          : error.message,
+          ? 'Could not reach the live Additional COA checkout. Hard-refresh atlasanalyticlab.com and try again — there is no brand limit anymore.'
+          : already
+            ? 'That brand already has a COA for this sample. Pick a different brand, or open the existing certificate from your portal.'
+            : error.message,
     );
   }
   const row = (data ?? {}) as Record<string, unknown>;
