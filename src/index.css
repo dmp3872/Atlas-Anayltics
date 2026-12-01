@@ -251,7 +251,7 @@
     max-height: none !important;
     object-fit: cover !important;
     object-position: center !important;
-    transform: scale(1.06) !important;
+    transform: none !important;
   }
 
   .coa-print-chromatogram {
