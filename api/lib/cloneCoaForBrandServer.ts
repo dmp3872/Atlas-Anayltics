@@ -5,16 +5,6 @@ import { HttpError } from './stripeServer.js';
 
 export const POST_ISSUE_BRAND_FEE_SERVER = POST_ISSUE_BRAND_FEE;
 export const BRANDED_COA_IS_FREE = POST_ISSUE_BRAND_FEE_SERVER <= 0;
-const MAX_BRANDS = 5;
-
-/** Accounts with no branded-COA copy cap (Valor / demo client portal). */
-const UNLIMITED_BRANDED_COA_EMAILS = new Set([
-  'client@atlaslabs.test',
-]);
-
-function hasUnlimitedBrandedCoas(email: string | null | undefined): boolean {
-  return UNLIMITED_BRANDED_COA_EMAILS.has((email || '').trim().toLowerCase());
-}
 
 export type CloneCoaBrandResult = {
   id: string;
@@ -86,11 +76,7 @@ export async function loadBrandCloneContext(
   }
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
-  const { data: authUser } = await db.auth.admin.getUserById(userId);
-  const unlimited = hasUnlimitedBrandedCoas(authUser.user?.email);
-  if (!unlimited && list.length >= MAX_BRANDS) {
-    throw new HttpError(400, 'This sample already has the maximum number of branded COAs.');
-  }
+  // No branded-copy count cap — clients may issue as many brand variants as they need.
   if (list.some(c =>
     c.id !== src.id
     && String(c.company_name || '').trim().toLowerCase() === String(company.name || '').trim().toLowerCase()
@@ -165,24 +151,9 @@ export async function cloneCoaForBrandServer(opts: {
     throw new HttpError(400, 'paymentIntentId is required for card payments.');
   }
 
-  if (paymentMethod === 'prepaid' || paymentMethod === 'free') {
-    const userRpc = await opts.userClient.rpc('clone_coa_for_brand', {
-      p_source_coa_id: opts.sourceCoaId,
-      p_company_id: opts.companyId,
-      p_payment_method: paymentMethod,
-    });
-    if (!userRpc.error && userRpc.data) {
-      const row = userRpc.data as Record<string, unknown>;
-      if (typeof row.slug === 'string' && row.slug) {
-        return {
-          id: String(row.id ?? ''),
-          slug: row.slug,
-          company_name: typeof row.company_name === 'string' ? row.company_name : '',
-          fee: typeof row.fee === 'number' ? row.fee : POST_ISSUE_BRAND_FEE_SERVER,
-        };
-      }
-    }
-  }
+  // Skip the DB RPC — its old 5-brand count cap still blocks free/prepaid clones.
+  // Service-role insert below has no branded-copy count limit.
+  void opts.userClient;
 
   const { src, company } = await loadBrandCloneContext(
     opts.admin,
