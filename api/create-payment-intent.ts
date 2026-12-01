@@ -147,7 +147,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       if (!admin) {
         throw new HttpError(503, 'Additional COA card checkout is not configured on the server yet.');
       }
-      await loadBrandCloneContext(db, user.id, sourceCoaId, companyId);
+      const brandCtx = await loadBrandCloneContext(db, user.id, sourceCoaId, companyId);
+      if (brandCtx.existing) {
+        throw new HttpError(
+          400,
+          `A COA for ${brandCtx.existing.company_name} already exists for this sample.`,
+        );
+      }
 
       const amount = Math.round(POST_ISSUE_BRAND_FEE * 100);
       const pi = await stripe.paymentIntents.create({

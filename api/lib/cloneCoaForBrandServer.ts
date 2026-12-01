@@ -77,11 +77,30 @@ export async function loadBrandCloneContext(
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
   // No branded-copy count cap — clients may issue as many brand variants as they need.
-  if (list.some(c =>
+  // If this brand was already issued, return that COA instead of failing.
+  const existingForBrand = list.find(c =>
     c.id !== src.id
     && String(c.company_name || '').trim().toLowerCase() === String(company.name || '').trim().toLowerCase()
-  )) {
-    throw new HttpError(400, `A COA for ${company.name} already exists for this sample.`);
+  );
+  if (existingForBrand) {
+    const { data: existingRow, error: existingErr } = await db
+      .from('coas')
+      .select('id, slug, company_name')
+      .eq('id', existingForBrand.id)
+      .maybeSingle();
+    if (existingErr || !existingRow?.slug) {
+      throw new HttpError(400, `A COA for ${company.name} already exists for this sample.`);
+    }
+    return {
+      src,
+      company,
+      existing: {
+        id: String(existingRow.id),
+        slug: String(existingRow.slug),
+        company_name: String(existingRow.company_name || company.name),
+        fee: 0,
+      } satisfies CloneCoaBrandResult,
+    };
   }
   return { src, company };
 }
@@ -155,12 +174,14 @@ export async function cloneCoaForBrandServer(opts: {
   // Service-role insert below has no branded-copy count limit.
   void opts.userClient;
 
-  const { src, company } = await loadBrandCloneContext(
+  const ctx = await loadBrandCloneContext(
     opts.admin,
     opts.userId,
     opts.sourceCoaId,
     opts.companyId,
   );
+  if (ctx.existing) return ctx.existing;
+  const { src, company } = ctx;
 
   if (paymentMethod === 'prepaid') {
     const { data: profile } = await opts.admin

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, Building2, CheckCircle, CreditCard, Loader, Plus, Wallet, X } from 'lucide-react';
 import { Company, COA } from '../../lib/types';
 import {
+  fetchIssuedBrandNamesForSourceCoa,
   fetchUserCompanies,
   purchaseBrandedCoaCopy,
   saveCoaProfile,
@@ -37,6 +38,8 @@ export default function BrandedCoaPurchaseModal({
   onPurchased,
 }: Props) {
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [issuedBrandNames, setIssuedBrandNames] = useState<Set<string>>(new Set());
+  const [issuedByName, setIssuedByName] = useState<Map<string, { id: string; slug: string }>>(new Map());
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('existing');
@@ -52,10 +55,25 @@ export default function BrandedCoaPurchaseModal({
     () => companies.filter(c => c.name.trim().toLowerCase() !== currentBrand),
     [companies, currentBrand],
   );
+  const availableCompanies = useMemo(
+    () => otherCompanies.filter(c => !issuedBrandNames.has(c.name.trim().toLowerCase())),
+    [otherCompanies, issuedBrandNames],
+  );
   const canPrepaid = prepaidBalance >= POST_ISSUE_BRAND_FEE;
+  const newNameKey = form.name.trim().toLowerCase();
+  const newNameAlreadyIssued = Boolean(newNameKey) && issuedBrandNames.has(newNameKey);
   const newNameOk = form.name.trim().length > 0
-    && form.name.trim().toLowerCase() !== currentBrand;
-  const canCheckout = mode === 'new' ? newNameOk : Boolean(selectedId);
+    && newNameKey !== currentBrand
+    && !newNameAlreadyIssued;
+  const selectedAlreadyIssued = Boolean(
+    selectedId
+    && otherCompanies.some(
+      c => c.id === selectedId && issuedBrandNames.has(c.name.trim().toLowerCase()),
+    ),
+  );
+  const canCheckout = mode === 'new'
+    ? newNameOk
+    : Boolean(selectedId) && !selectedAlreadyIssued;
 
   useEffect(() => {
     if (!open) return;
@@ -65,17 +83,23 @@ export default function BrandedCoaPurchaseModal({
     setForm(EMPTY_COA_PROFILE_FORM);
     paidCompanyIdRef.current = null;
     savedNewCompanyIdRef.current = null;
-    void fetchUserCompanies(userId)
-      .then(list => {
+    void Promise.all([
+      fetchUserCompanies(userId),
+      fetchIssuedBrandNamesForSourceCoa(coa.id),
+    ])
+      .then(([list, issued]) => {
         if (cancelled) return;
         setCompanies(list);
+        setIssuedBrandNames(issued.names);
+        setIssuedByName(issued.byName);
         const others = list.filter(c => c.name.trim().toLowerCase() !== currentBrand);
+        const available = others.filter(c => !issued.names.has(c.name.trim().toLowerCase()));
         if (others.length === 0) {
           setMode('new');
           setSelectedId(null);
         } else {
           setMode('existing');
-          setSelectedId(others[0]?.id ?? null);
+          setSelectedId(available[0]?.id ?? others[0]?.id ?? null);
         }
       })
       .catch(err => {
@@ -87,7 +111,7 @@ export default function BrandedCoaPurchaseModal({
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [open, userId, currentBrand]);
+  }, [open, userId, currentBrand, coa.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -131,10 +155,21 @@ export default function BrandedCoaPurchaseModal({
 
   function checkoutBlockedMessage(): string {
     return mode === 'new'
-      ? (currentBrand && form.name.trim().toLowerCase() === currentBrand
-        ? 'Enter a different brand name than the current certificate.'
-        : 'Enter a brand name above to continue.')
-      : 'Select a brand profile to continue.';
+      ? (newNameAlreadyIssued
+        ? 'That brand already has a COA for this sample. Pick a different name.'
+        : currentBrand && form.name.trim().toLowerCase() === currentBrand
+          ? 'Enter a different brand name than the current certificate.'
+          : 'Enter a brand name above to continue.')
+      : 'Select a brand that does not already have a COA for this sample.';
+  }
+
+  async function openExistingBrand(companyName: string) {
+    const existing = issuedByName.get(companyName.trim().toLowerCase());
+    if (existing?.slug) {
+      onPurchased(existing.slug);
+      return;
+    }
+    setError('That brand already has a COA for this sample. Pick a different brand.');
   }
 
   async function createBrandedIntent(): Promise<StripeIntent> {
@@ -168,6 +203,13 @@ export default function BrandedCoaPurchaseModal({
 
   async function checkout(paymentMethod: 'card' | 'prepaid' | 'free') {
     if (busy || loading) return;
+    if (mode === 'existing' && selectedAlreadyIssued) {
+      const selected = otherCompanies.find(c => c.id === selectedId);
+      if (selected) {
+        await openExistingBrand(selected.name);
+        return;
+      }
+    }
     if (!canCheckout) {
       setError(checkoutBlockedMessage());
       return;
@@ -290,16 +332,25 @@ export default function BrandedCoaPurchaseModal({
                   <div className="grid gap-2">
                     {otherCompanies.map(company => {
                       const active = company.id === selectedId;
+                      const issued = issuedBrandNames.has(company.name.trim().toLowerCase());
                       return (
                         <button
                           key={company.id}
                           type="button"
                           onClick={() => {
+                            if (issued) {
+                              void openExistingBrand(company.name);
+                              return;
+                            }
                             setSelectedId(company.id);
                             setError('');
                           }}
                           className={`p-3 rounded-xl border-2 text-left flex items-center gap-3 transition-colors ${
-                            active ? 'border-brand-500 bg-brand-50/60' : 'border-neutral-200 hover:border-brand-300'
+                            issued
+                              ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-300'
+                              : active
+                                ? 'border-brand-500 bg-brand-50/60'
+                                : 'border-neutral-200 hover:border-brand-300'
                           }`}
                         >
                           {company.logo ? (
@@ -314,7 +365,13 @@ export default function BrandedCoaPurchaseModal({
                             </div>
                           )}
                           <span className="font-semibold text-sm truncate flex-1">{company.name}</span>
-                          {active && <CheckCircle size={16} className="text-brand-600 shrink-0" />}
+                          {issued ? (
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-800 shrink-0">
+                              Already issued · open
+                            </span>
+                          ) : active ? (
+                            <CheckCircle size={16} className="text-brand-600 shrink-0" />
+                          ) : null}
                         </button>
                       );
                     })}
@@ -337,6 +394,12 @@ export default function BrandedCoaPurchaseModal({
                     onError={setError}
                   />
                 </div>
+              )}
+
+              {availableCompanies.length === 0 && mode === 'existing' && otherCompanies.length > 0 && (
+                <p className="text-xs text-neutral-600">
+                  Every saved brand already has a COA for this sample. Open one above, or switch to New brand.
+                </p>
               )}
 
               {isFree ? (
