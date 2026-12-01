@@ -7,6 +7,15 @@ export const POST_ISSUE_BRAND_FEE_SERVER = POST_ISSUE_BRAND_FEE;
 export const BRANDED_COA_IS_FREE = POST_ISSUE_BRAND_FEE_SERVER <= 0;
 const MAX_BRANDS = 5;
 
+/** Accounts with no branded-COA copy cap (Valor / demo client portal). */
+const UNLIMITED_BRANDED_COA_EMAILS = new Set([
+  'client@atlaslabs.test',
+]);
+
+function hasUnlimitedBrandedCoas(email: string | null | undefined): boolean {
+  return UNLIMITED_BRANDED_COA_EMAILS.has((email || '').trim().toLowerCase());
+}
+
 export type CloneCoaBrandResult = {
   id: string;
   slug: string;
@@ -77,7 +86,9 @@ export async function loadBrandCloneContext(
   }
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
-  if (list.length >= MAX_BRANDS) {
+  const { data: authUser } = await db.auth.admin.getUserById(userId);
+  const unlimited = hasUnlimitedBrandedCoas(authUser.user?.email);
+  if (!unlimited && list.length >= MAX_BRANDS) {
     throw new HttpError(400, 'This sample already has the maximum number of branded COAs.');
   }
   if (list.some(c =>

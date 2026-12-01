@@ -488,6 +488,41 @@ export default function Lab() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // Admin (and bookmarks) can deep-link: /lab?tab=issue&sample=<id> or /lab?tab=workflow&coa=<id>&prepare=1
+  const deepLinkSampleId = params.get('sample');
+  const deepLinkCoaId = params.get('coa');
+  const deepLinkPrepare = params.get('prepare') === '1';
+  useEffect(() => {
+    if (loading) return;
+
+    if (deepLinkSampleId) {
+      const sample = samples.find(s => s.id === deepLinkSampleId);
+      if (!sample) return;
+      prefillFromSample(sample);
+      setParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('sample');
+        return next;
+      }, { replace: true });
+      return;
+    }
+
+    if (deepLinkCoaId && deepLinkPrepare) {
+      const coa = coas.find(c => c.id === deepLinkCoaId);
+      if (!coa) return;
+      setPrepCoa(coa);
+      setParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', 'workflow');
+        next.delete('coa');
+        next.delete('prepare');
+        return next;
+      }, { replace: true });
+    }
+    // Intentionally omit prefillFromSample — it closes over latest samples/clients/orders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, samples, coas, deepLinkSampleId, deepLinkCoaId, deepLinkPrepare, setParams]);
+
   function restartCoa(coa: COA) {
     const sample = coa.sample_id ? samples.find(s => s.id === coa.sample_id) : undefined;
     const meta = parseSampleMetadata(sample?.metadata ?? {});
