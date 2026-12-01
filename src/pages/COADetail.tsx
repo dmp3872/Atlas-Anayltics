@@ -564,7 +564,7 @@ export default function COADetail() {
                   <img
                     src={coa.vial_image}
                     alt="Sample vial"
-                    className="block w-full h-full min-h-[7.5rem] object-cover object-center scale-[1.06]"
+                    className="block w-full h-full min-h-[7.5rem] object-cover object-center"
                   />
                 </div>
                 {vialSizeBadge ? (
