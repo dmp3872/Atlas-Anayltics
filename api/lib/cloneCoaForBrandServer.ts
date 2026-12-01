@@ -1,16 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const POST_ISSUE_BRAND_FEE_SERVER = 50;
-const MAX_BRANDS = 5;
-
-/** Accounts with no branded-COA copy cap (Valor / demo client portal). */
-const UNLIMITED_BRANDED_COA_EMAILS = new Set([
-  'client@atlaslabs.test',
-]);
-
-function hasUnlimitedBrandedCoas(email: string | null | undefined): boolean {
-  return UNLIMITED_BRANDED_COA_EMAILS.has((email || '').trim().toLowerCase());
-}
 
 export type CloneCoaBrandResult = {
   id: string;
@@ -37,8 +27,8 @@ function allocateSlug(): string {
 }
 
 /**
- * Clone an issued COA onto another brand profile.
- * Tries the DB RPC first (when migration is applied), then service-role insert.
+ * Clone an issued COA onto another brand profile via service role.
+ * Intentionally skips the DB RPC so the old 5-brand count cap cannot block clones.
  */
 export async function cloneCoaForBrandServer(opts: {
   userClient: SupabaseClient;
@@ -53,22 +43,8 @@ export async function cloneCoaForBrandServer(opts: {
     throw new Error('Invalid payment method.');
   }
 
-  const userRpc = await opts.userClient.rpc('clone_coa_for_brand', {
-    p_source_coa_id: opts.sourceCoaId,
-    p_company_id: opts.companyId,
-    p_payment_method: paymentMethod,
-  });
-  if (!userRpc.error && userRpc.data) {
-    const row = userRpc.data as Record<string, unknown>;
-    if (typeof row.slug === 'string' && row.slug) {
-      return {
-        id: String(row.id ?? ''),
-        slug: row.slug,
-        company_name: typeof row.company_name === 'string' ? row.company_name : '',
-        fee: typeof row.fee === 'number' ? row.fee : POST_ISSUE_BRAND_FEE_SERVER,
-      };
-    }
-  }
+  // Keep the userClient param for call-site compatibility; auth is already verified by the API handler.
+  void opts.userClient;
 
   const { data: src, error: srcErr } = await opts.admin
     .from('coas')
@@ -106,11 +82,7 @@ export async function cloneCoaForBrandServer(opts: {
   }
   const { data: siblings } = await siblingsQuery;
   const list = siblings || [];
-  const { data: authUser } = await opts.admin.auth.admin.getUserById(opts.userId);
-  const unlimited = hasUnlimitedBrandedCoas(authUser.user?.email);
-  if (!unlimited && list.length >= MAX_BRANDS) {
-    throw new Error('This sample already has the maximum number of branded COAs.');
-  }
+  // No branded-copy count cap — clients may issue as many brand variants as they need.
   if (list.some(c =>
     c.id !== src.id
     && String(c.company_name || '').trim().toLowerCase() === String(company.name || '').trim().toLowerCase()

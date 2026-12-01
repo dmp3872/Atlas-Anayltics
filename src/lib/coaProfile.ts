@@ -191,10 +191,13 @@ export async function purchaseBrandedCoaCopy(opts: {
   });
   if (error) {
     const missing = /could not find the function|schema cache/i.test(error.message);
+    const capped = /maximum number of branded/i.test(error.message);
     throw new Error(
       missing
         ? 'Additional COA checkout is not available in this environment yet. Use the live site, or ask Atlas to enable it.'
-        : error.message,
+        : capped
+          ? 'Additional brand COAs need the live Atlas checkout API. Refresh and try again on atlasanalyticlab.com.'
+          : error.message,
     );
   }
   const row = (data ?? {}) as Record<string, unknown>;
