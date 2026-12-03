@@ -31,11 +31,13 @@ import {
   phPassFromResult,
   isPhPanel,
   benzylPqPanelName,
-  BENZYL_PQ_SPEC_LABEL,
   formatBenzylPqResult,
   formatBenzylPurity,
   benzylPqPassFromResult,
   isBenzylPqPanel,
+  benzylAssaySpecLabel,
+  normalizeBenzylAssayNominal,
+  BENZYL_ASSAY_NOMINAL_PCT,
   fillVolumePanelName,
   isFillVolumePanel,
 } from './labCoaForm';
@@ -533,6 +535,7 @@ export type CoaPdfPrepPayload = {
   include_ph?: boolean;
   ph_result?: string;
   include_benzyl_pq?: boolean;
+  benzyl_assay_nominal?: number;
   benzyl_purity?: string;
   benzyl_quantity?: string;
   /** When false, the certificate omits the chromatogram image and trace. */
@@ -660,11 +663,14 @@ export function applyPrepToCoaPanels(coa: COA, prep: CoaPdfPrepPayload): {
       const includeBenzyl = prep.include_benzyl_pq ?? hadBenzyl;
       if (!includeBenzyl) return null;
       const purity = prep.benzyl_purity || '';
+      const nominal = normalizeBenzylAssayNominal(
+        prep.benzyl_assay_nominal ?? BENZYL_ASSAY_NOMINAL_PCT,
+      );
       return {
         panel_name: benzylPqPanelName(),
-        specification: BENZYL_PQ_SPEC_LABEL,
+        specification: benzylAssaySpecLabel(nominal),
         result: formatBenzylPqResult(purity),
-        pass: benzylPqPassFromResult(purity),
+        pass: benzylPqPassFromResult(purity, '', nominal),
       };
     })(),
   );
@@ -840,6 +846,9 @@ export async function saveCoaPdfPrep(
         : priorSummary.include_chromatogram !== false),
     ...(typeof prep.ph_result === 'string' ? { ph_result: formatPhResult(prep.ph_result) } : {}),
     ...(typeof prep.include_benzyl_pq === 'boolean' ? { include_benzyl_pq: prep.include_benzyl_pq } : {}),
+    ...(prep.benzyl_assay_nominal != null
+      ? { benzyl_assay_nominal: normalizeBenzylAssayNominal(prep.benzyl_assay_nominal) }
+      : {}),
     ...(typeof prep.benzyl_purity === 'string' ? { benzyl_purity: formatBenzylPurity(prep.benzyl_purity) } : {}),
     ...(typeof prep.benzyl_quantity === 'string' ? { benzyl_quantity: prep.benzyl_quantity.trim() } : {}),
     ...((prep.labeled_content || '').trim()

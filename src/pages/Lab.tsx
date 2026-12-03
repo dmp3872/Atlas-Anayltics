@@ -22,7 +22,7 @@ import {
   ASSAY_METHOD_LABELS, AssayMethod,
   PH_SPEC_LABEL, formatPhResult, phPassFromResult,
   formatBenzylPurity, benzylPqPassFromResult, isBacWaterCoaContext,
-  BENZYL_PQ_SPEC_LABEL,
+  benzylAssaySpecLabel, normalizeBenzylAssayNominal, BENZYL_ASSAY_NOMINAL_OPTIONS,
   resolveSterilityResultEnteredAt,
 } from '../lib/labCoaForm';
 import { COA_WORKFLOW_LABELS, canPrepareCoa, coaWorkflowStage, buildWorkflowStagePatch, CoaWorkflowStage } from '../lib/coaWorkflow';
@@ -1462,6 +1462,9 @@ export default function Lab() {
             ph_only: !!resultsForPanels.phOnly,
             include_chromatogram: showChromatogram,
             include_benzyl_pq: !!resultsForPanels.includeBenzylPq,
+            benzyl_assay_nominal: resultsForPanels.includeBenzylPq
+              ? normalizeBenzylAssayNominal(resultsForPanels.benzylAssayNominal)
+              : undefined,
             benzyl_purity: resultsForPanels.includeBenzylPq
               ? formatBenzylPurity(resultsForPanels.benzylPurity)
               : '',
@@ -2302,25 +2305,41 @@ export default function Lab() {
                     {labResults.includeBenzylPq && (
                     <div>
                       <label className="label">Benzyl Alcohol Assay (HPLC) — result (% v/v)</label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={labResults.benzylPurity}
-                        onChange={e => updateResults({ benzylPurity: e.target.value, benzylQuantity: '' })}
-                        className="input-field"
-                        placeholder="e.g. 0.88"
-                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-[7.5rem_1fr] gap-2">
+                        <select
+                          value={String(normalizeBenzylAssayNominal(labResults.benzylAssayNominal))}
+                          onChange={e => updateResults({
+                            benzylAssayNominal: normalizeBenzylAssayNominal(e.target.value),
+                          })}
+                          className="input-field"
+                          title="Label claim target for benzyl alcohol"
+                        >
+                          {BENZYL_ASSAY_NOMINAL_OPTIONS.map(opt => (
+                            <option key={opt} value={String(opt)}>
+                              {opt < 1 ? opt.toFixed(2) : opt.toFixed(1)}%
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={labResults.benzylPurity}
+                          onChange={e => updateResults({ benzylPurity: e.target.value, benzylQuantity: '' })}
+                          className="input-field"
+                          placeholder="e.g. 0.88"
+                        />
+                      </div>
                       <p className="text-xs text-neutral-500 mt-1">
-                        Method: HPLC · Spec: {BENZYL_PQ_SPEC_LABEL}
+                        Method: HPLC · Spec: {benzylAssaySpecLabel(labResults.benzylAssayNominal)}
                         {labResults.benzylPurity.trim() ? (
                           <>
                             {' · '}
-                            <span className={benzylPqPassFromResult(labResults.benzylPurity) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
-                              {benzylPqPassFromResult(labResults.benzylPurity) ? 'PASS' : 'FAIL'}
+                            <span className={benzylPqPassFromResult(labResults.benzylPurity, '', labResults.benzylAssayNominal) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                              {benzylPqPassFromResult(labResults.benzylPurity, '', labResults.benzylAssayNominal) ? 'PASS' : 'FAIL'}
                             </span>
                           </>
                         ) : (
-                          <> · type the measured result</>
+                          <> · pick claim target, then type the measured result</>
                         )}
                       </p>
                     </div>
@@ -2650,25 +2669,41 @@ export default function Lab() {
                     {labResults.includeBenzylPq && !bacWaterMode && (
                       <div>
                         <label className="label">Benzyl Alcohol Assay (HPLC) — result (% v/v)</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={labResults.benzylPurity}
-                          onChange={e => updateResults({ benzylPurity: e.target.value, benzylQuantity: '' })}
-                          className="input-field"
-                          placeholder="e.g. 0.88"
-                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-[7.5rem_1fr] gap-2">
+                          <select
+                            value={String(normalizeBenzylAssayNominal(labResults.benzylAssayNominal))}
+                            onChange={e => updateResults({
+                              benzylAssayNominal: normalizeBenzylAssayNominal(e.target.value),
+                            })}
+                            className="input-field"
+                            title="Label claim target for benzyl alcohol"
+                          >
+                            {BENZYL_ASSAY_NOMINAL_OPTIONS.map(opt => (
+                              <option key={opt} value={String(opt)}>
+                                {opt < 1 ? opt.toFixed(2) : opt.toFixed(1)}%
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={labResults.benzylPurity}
+                            onChange={e => updateResults({ benzylPurity: e.target.value, benzylQuantity: '' })}
+                            className="input-field"
+                            placeholder="e.g. 0.88"
+                          />
+                        </div>
                         <p className="text-xs text-neutral-500 mt-1">
-                          Method: HPLC · Spec: {BENZYL_PQ_SPEC_LABEL}
+                          Method: HPLC · Spec: {benzylAssaySpecLabel(labResults.benzylAssayNominal)}
                           {labResults.benzylPurity.trim() ? (
                             <>
                               {' · '}
-                              <span className={benzylPqPassFromResult(labResults.benzylPurity) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
-                                {benzylPqPassFromResult(labResults.benzylPurity) ? 'PASS' : 'FAIL'}
+                              <span className={benzylPqPassFromResult(labResults.benzylPurity, '', labResults.benzylAssayNominal) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                                {benzylPqPassFromResult(labResults.benzylPurity, '', labResults.benzylAssayNominal) ? 'PASS' : 'FAIL'}
                               </span>
                             </>
                           ) : (
-                            <> · type the measured result</>
+                            <> · pick claim target, then type the measured result</>
                           )}
                         </p>
                       </div>
