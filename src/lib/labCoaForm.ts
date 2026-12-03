@@ -3,7 +3,7 @@ import { OrderSampleMetadata, parseSampleMetadata, orderSampleIncludesFentanyl, 
 import { ATLAS_PRO_INCLUDED_CONFORMITY_VIALS, formatLabelClaim } from './orderCatalog';
 import { sampleIncludesAssay, sampleIsPhOnlyOrder } from './orderProjection';
 
-export const VIAL_SIZE_OPTIONS = ['3ml', '5ml', '10ml'] as const;
+export const VIAL_SIZE_OPTIONS = ['3ml', '5ml', '10ml', '20ml', '30ml'] as const;
 export type VialSizeOption = (typeof VIAL_SIZE_OPTIONS)[number];
 
 export const HEAVY_METAL_NAMES = [
@@ -125,12 +125,62 @@ export function phPassFromResult(raw: string): boolean | null {
   return n >= PH_SPEC_MIN && n <= PH_SPEC_MAX;
 }
 
-/** BAC water — benzyl alcohol assay by HPLC. Spec: 0.90% (v/v) ± 20% (0.72–1.08%). */
+/**
+ * BAC water — benzyl alcohol assay by HPLC.
+ * Default claim is 0.90% (v/v) ± 20%; some clients (e.g. UMS) use 1.0% ± 20%.
+ */
 export const BENZYL_ASSAY_NOMINAL_PCT = 0.9;
 export const BENZYL_ASSAY_TOLERANCE = 0.2;
-export const BENZYL_SPEC_MIN = BENZYL_ASSAY_NOMINAL_PCT * (1 - BENZYL_ASSAY_TOLERANCE); // 0.72
-export const BENZYL_SPEC_MAX = BENZYL_ASSAY_NOMINAL_PCT * (1 + BENZYL_ASSAY_TOLERANCE); // 1.08
-export const BENZYL_PQ_SPEC_LABEL = '0.90% (v/v) ± 20%';
+/** Chemist-selectable label claims for benzyl alcohol assay. */
+export const BENZYL_ASSAY_NOMINAL_OPTIONS = [0.9, 1] as const;
+export type BenzylAssayNominal = (typeof BENZYL_ASSAY_NOMINAL_OPTIONS)[number];
+
+export function normalizeBenzylAssayNominal(raw: unknown): BenzylAssayNominal {
+  const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').trim());
+  if (!Number.isFinite(n)) return BENZYL_ASSAY_NOMINAL_PCT;
+  // Prefer exact preset matches (0.9 / 1.0); otherwise nearest preset.
+  const exact = BENZYL_ASSAY_NOMINAL_OPTIONS.find(opt => Math.abs(opt - n) < 0.001);
+  if (exact != null) return exact;
+  let best: BenzylAssayNominal = BENZYL_ASSAY_NOMINAL_PCT;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const opt of BENZYL_ASSAY_NOMINAL_OPTIONS) {
+    const dist = Math.abs(opt - n);
+    if (dist < bestDist) {
+      best = opt;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+export function benzylAssayBounds(nominal: number = BENZYL_ASSAY_NOMINAL_PCT): { min: number; max: number } {
+  const n = normalizeBenzylAssayNominal(nominal);
+  return {
+    min: n * (1 - BENZYL_ASSAY_TOLERANCE),
+    max: n * (1 + BENZYL_ASSAY_TOLERANCE),
+  };
+}
+
+export function benzylAssaySpecLabel(nominal: number = BENZYL_ASSAY_NOMINAL_PCT): string {
+  const n = normalizeBenzylAssayNominal(nominal);
+  const shown = n < 1 ? n.toFixed(2) : n.toFixed(1);
+  return `${shown}% (v/v) ± 20%`;
+}
+
+/** @deprecated Prefer benzylAssayBounds / benzylAssaySpecLabel with a nominal. */
+export const BENZYL_SPEC_MIN = benzylAssayBounds(BENZYL_ASSAY_NOMINAL_PCT).min;
+/** @deprecated Prefer benzylAssayBounds / benzylAssaySpecLabel with a nominal. */
+export const BENZYL_SPEC_MAX = benzylAssayBounds(BENZYL_ASSAY_NOMINAL_PCT).max;
+/** @deprecated Prefer benzylAssaySpecLabel(nominal). */
+export const BENZYL_PQ_SPEC_LABEL = benzylAssaySpecLabel(BENZYL_ASSAY_NOMINAL_PCT);
+
+/** Parse a stored panel/spec string like "1.0% (v/v) ± 20%" back to a nominal. */
+export function benzylNominalFromSpec(stored?: string | null): BenzylAssayNominal {
+  const spec = (stored || '').trim();
+  const match = spec.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (!match) return BENZYL_ASSAY_NOMINAL_PCT;
+  return normalizeBenzylAssayNominal(match[1]);
+}
 
 /** Show the two-decimal nominal so ±20% is read as 0.72–1.08%, not a one-decimal window. */
 export function benzylSpecificationLabel(stored?: string | null): string {
@@ -177,11 +227,16 @@ export function formatBenzylPqResult(purity: string, _quantity = ''): string {
   return `${formatted}% (v/v)`;
 }
 
-/** Pending until a result is entered; PASS when within 0.90% (v/v) ± 20%. */
-export function benzylPqPassFromResult(purity: string, _quantity = ''): boolean | null {
+/** Pending until a result is entered; PASS when within the selected nominal ± 20%. */
+export function benzylPqPassFromResult(
+  purity: string,
+  _quantity = '',
+  nominal: number = BENZYL_ASSAY_NOMINAL_PCT,
+): boolean | null {
   const n = parseFloat(formatBenzylPurity(purity));
   if (!Number.isFinite(n)) return null;
-  return n >= BENZYL_SPEC_MIN && n <= BENZYL_SPEC_MAX;
+  const { min, max } = benzylAssayBounds(nominal);
+  return n >= min && n <= max;
 }
 
 /** True when this COA should use the BAC water panel set (not peptide ID/purity). */
@@ -617,6 +672,8 @@ export interface LabCoaResults {
   fentanylPass: boolean;
   /** Optional — Benzyl Alcohol Assay (HPLC); auto-on for BAC water, chemist-toggleable elsewhere. */
   includeBenzylPq: boolean;
+  /** Label-claim nominal for benzyl alcohol assay (0.9 or 1.0). */
+  benzylAssayNominal: BenzylAssayNominal;
   /** Measured benzyl alcohol % (v/v). */
   benzylPurity: string;
   /** @deprecated Kept for older COA hydration; unused on new forms. */
@@ -652,6 +709,7 @@ export const EMPTY_LAB_RESULTS: LabCoaResults = {
   includeFentanyl: false,
   fentanylPass: true,
   includeBenzylPq: false,
+  benzylAssayNominal: BENZYL_ASSAY_NOMINAL_PCT,
   benzylPurity: '',
   benzylQuantity: '',
   includePh: false,
@@ -1273,6 +1331,11 @@ export function buildLabResultsFromCoa(
         || /\bbac\s*water\b|\bbacteriostatic\b/.test(
           `${summary.sample_matrix || ''} ${summary.matrix_type || ''}`.toLowerCase(),
         )),
+    benzylAssayNominal: normalizeBenzylAssayNominal(
+      summary.benzyl_assay_nominal
+      ?? benzylNominalFromSpec(benzylPanel?.specification)
+      ?? BENZYL_ASSAY_NOMINAL_PCT,
+    ),
     benzylPurity: (() => {
       if (typeof summary.benzyl_purity === 'string' && summary.benzyl_purity.trim()) {
         return formatBenzylPurity(String(summary.benzyl_purity));
@@ -1345,11 +1408,12 @@ export function labResultsToPanelResults(
     const bacRows: PanelResult[] = [];
 
     if (results.includeBenzylPq) {
+      const benzylNominal = normalizeBenzylAssayNominal(results.benzylAssayNominal);
       bacRows.push({
         panel_name: benzylPqPanelName(),
-        specification: BENZYL_PQ_SPEC_LABEL,
+        specification: benzylAssaySpecLabel(benzylNominal),
         result: formatBenzylPqResult(results.benzylPurity, results.benzylQuantity),
-        pass: benzylPqPassFromResult(results.benzylPurity, results.benzylQuantity),
+        pass: benzylPqPassFromResult(results.benzylPurity, results.benzylQuantity, benzylNominal),
       });
     }
 
@@ -1575,11 +1639,12 @@ export function labResultsToPanelResults(
   }
 
   if (results.includeBenzylPq) {
+    const benzylNominal = normalizeBenzylAssayNominal(results.benzylAssayNominal);
     rows.push({
       panel_name: benzylPqPanelName(),
-      specification: BENZYL_PQ_SPEC_LABEL,
+      specification: benzylAssaySpecLabel(benzylNominal),
       result: formatBenzylPqResult(results.benzylPurity, results.benzylQuantity),
-      pass: benzylPqPassFromResult(results.benzylPurity, results.benzylQuantity),
+      pass: benzylPqPassFromResult(results.benzylPurity, results.benzylQuantity, benzylNominal),
     });
   }
 
