@@ -42,13 +42,18 @@ import {
   coaShowsChromatogram,
   coaIsPhOnly,
   PH_SPEC_LABEL,
-  BENZYL_PQ_SPEC_LABEL,
   formatPhResult,
   phPassFromResult,
   isPhPanel,
   formatBenzylPurity,
   benzylPqPassFromResult,
   isBenzylPqPanel,
+  benzylAssaySpecLabel,
+  normalizeBenzylAssayNominal,
+  benzylNominalFromSpec,
+  BENZYL_ASSAY_NOMINAL_OPTIONS,
+  BENZYL_ASSAY_NOMINAL_PCT,
+  type BenzylAssayNominal,
 } from '../../lib/labCoaForm';
 import { sampleIsBacWater } from '../../lib/coaPanels';
 import { downloadCoaPdf, openCoaPrintView } from '../../lib/coaPdf';
@@ -137,7 +142,7 @@ function bootPhResult(coa: COA): string {
   return formatPhResult(fromPanel || fromSummary);
 }
 
-function bootBenzylFields(coa: COA): { purity: string; quantity: string } {
+function bootBenzylFields(coa: COA): { purity: string; quantity: string; nominal: BenzylAssayNominal } {
   const summary = (coa.result_summary && typeof coa.result_summary === 'object')
     ? (coa.result_summary as Record<string, unknown>)
     : {};
@@ -145,10 +150,16 @@ function bootBenzylFields(coa: COA): { purity: string; quantity: string } {
   const panel = panels.find(p => isBenzylPqPanel(p.panel_name));
   const fromSummaryPurity = typeof summary.benzyl_purity === 'string' ? summary.benzyl_purity : '';
   const fromSummaryQty = typeof summary.benzyl_quantity === 'string' ? summary.benzyl_quantity : '';
+  const nominal = normalizeBenzylAssayNominal(
+    summary.benzyl_assay_nominal
+    ?? benzylNominalFromSpec(panel?.specification)
+    ?? BENZYL_ASSAY_NOMINAL_PCT,
+  );
   if (fromSummaryPurity.trim() || fromSummaryQty.trim()) {
     return {
       purity: fromSummaryPurity.replace(/%/g, '').trim(),
       quantity: fromSummaryQty.trim(),
+      nominal,
     };
   }
   const raw = panel?.result && !/^pending\b/i.test(panel.result) ? panel.result : '';
@@ -156,6 +167,7 @@ function bootBenzylFields(coa: COA): { purity: string; quantity: string } {
   return {
     purity: (parts[0] || '').replace(/%/g, '').trim(),
     quantity: parts.length > 1 ? parts.slice(1).join(' · ') : '',
+    nominal,
   };
 }
 
@@ -241,6 +253,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
   const bootBenzyl = bootBenzylFields(coa);
   const [benzylPurity, setBenzylPurity] = useState(bootBenzyl.purity);
   const [benzylQuantity, setBenzylQuantity] = useState(bootBenzyl.quantity);
+  const [benzylAssayNominal, setBenzylAssayNominal] = useState<BenzylAssayNominal>(bootBenzyl.nominal);
   const [measuredNetContent, setMeasuredNetContent] = useState(() => {
     const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
     const net = panels.find(p =>
@@ -396,6 +409,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
         include_ph: includePh || orderedLocked.ph,
         ph_result: phResult,
         include_benzyl_pq: includeBenzylPq || orderedLocked.benzyl,
+        benzyl_assay_nominal: normalizeBenzylAssayNominal(benzylAssayNominal),
         benzyl_purity: benzylPurity,
         benzyl_quantity: benzylQuantity,
         include_chromatogram: includeChromatogram && !coaIsPhOnly(coa.result_summary),
@@ -882,27 +896,41 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                   <p className="text-xs text-neutral-500">
                     {bacWaterMode
                       ? `Certificate assays: Benzyl Alcohol Assay (HPLC), pH (${PH_SPEC_LABEL}), Fill Volume / Net Content (Gravimetric).`
-                      : `Benzyl Alcohol Assay (HPLC) · Spec: ${BENZYL_PQ_SPEC_LABEL}`}
+                      : `Benzyl Alcohol Assay (HPLC) · Spec: ${benzylAssaySpecLabel(benzylAssayNominal)}`}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="label" htmlFor="prep-benzyl-result">Benzyl Alcohol Assay (HPLC) — % (v/v)</label>
-                      <input
-                        id="prep-benzyl-result"
-                        type="text"
-                        inputMode="decimal"
-                        value={benzylPurity}
-                        onChange={e => { setBenzylPurity(e.target.value); setBenzylQuantity(''); }}
-                        className="input-field"
-                        placeholder="e.g. 0.88"
-                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-[7.5rem_1fr] gap-2">
+                        <select
+                          value={String(normalizeBenzylAssayNominal(benzylAssayNominal))}
+                          onChange={e => setBenzylAssayNominal(normalizeBenzylAssayNominal(e.target.value))}
+                          className="input-field"
+                          title="Label claim target for benzyl alcohol"
+                        >
+                          {BENZYL_ASSAY_NOMINAL_OPTIONS.map(opt => (
+                            <option key={opt} value={String(opt)}>
+                              {opt < 1 ? opt.toFixed(2) : opt.toFixed(1)}%
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          id="prep-benzyl-result"
+                          type="text"
+                          inputMode="decimal"
+                          value={benzylPurity}
+                          onChange={e => { setBenzylPurity(e.target.value); setBenzylQuantity(''); }}
+                          className="input-field"
+                          placeholder="e.g. 0.88"
+                        />
+                      </div>
                       <p className="text-xs text-neutral-500 mt-1">
-                        Method: HPLC · Spec: {BENZYL_PQ_SPEC_LABEL}
+                        Method: HPLC · Spec: {benzylAssaySpecLabel(benzylAssayNominal)}
                         {benzylPurity.trim() ? (
                           <>
                             {' · '}
-                            <span className={benzylPqPassFromResult(benzylPurity) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
-                              {benzylPqPassFromResult(benzylPurity) ? 'PASS' : 'FAIL'}
+                            <span className={benzylPqPassFromResult(benzylPurity, '', benzylAssayNominal) ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                              {benzylPqPassFromResult(benzylPurity, '', benzylAssayNominal) ? 'PASS' : 'FAIL'}
                             </span>
                           </>
                         ) : null}
