@@ -9,6 +9,8 @@ import {
 } from "../../lib/labQueue";
 import { chemistWorkloadStats } from "../../lib/labAnalytics";
 import { formatAgeHours } from "../../lib/adminMetrics";
+import { sampleIsRdTesting } from "../../lib/orderCatalog";
+import RdTestingBadge from "../lab/RdTestingBadge";
 interface Props {
   samples: OrderSample[];
   orders: Order[];
@@ -154,8 +156,9 @@ export default function AdminDispatchBoard({
                     }) => (
                       <tr key={sample.id}>
                         <td>
-                          <strong>
+                          <strong className="inline-flex items-center gap-1.5 flex-wrap">
                             {sample.display_name || sample.sample_name}
+                            {sampleIsRdTesting(sample.metadata) && <RdTestingBadge />}
                           </strong>
                           <span className="admin-cell-sub">
                             <Link

@@ -14,6 +14,8 @@ import {
   formatDate, normalizePaymentStatus, ORDER_STATUS_LABELS,
   orderIsPayable, PAYMENT_STATUS_LABELS, SAMPLE_STATUS_LABELS,
 } from '../../lib/utils';
+import { sampleIsRdTesting } from '../../lib/orderCatalog';
+import RdTestingBadge from './RdTestingBadge';
 
 const ACTIVITY_LABELS: Record<string, string> = {
   ...ORDER_STATUS_LABELS,
@@ -232,6 +234,7 @@ export default function ChemistOrderBriefDrawer({ orderId, onClose, onOrderUpdat
                         <span className="font-semibold text-black">
                           {sample.display_name || sample.sample_name}
                         </span>
+                        {sampleIsRdTesting(sample.metadata) && <RdTestingBadge className="ml-1.5" />}
                         {sample.accession_number ? (
                           <span className="font-mono text-neutral-500"> · LIMS {sample.accession_number}</span>
                         ) : null}

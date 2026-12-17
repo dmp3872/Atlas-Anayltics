@@ -17,6 +17,8 @@ import {
 } from "../../lib/labQueue";
 import { ORDER_STATUS_LABELS, formatDateTime } from "../../lib/utils";
 import { resolveEtaAt } from "../../lib/etaHeat";
+import { sampleIsRdTesting } from "../../lib/orderCatalog";
+import RdTestingBadge from "../lab/RdTestingBadge";
 interface Props {
   samples: OrderSample[];
   orders: Order[];
@@ -213,6 +215,9 @@ export default function AdminCommandCenter({
                         <span className="admin-cell-sub">
                           {o.company_name || "Company not provided"}
                         </span>
+                        {samples.some(sample => sample.order_id === o.id && sampleIsRdTesting(sample.metadata)) && (
+                          <RdTestingBadge className="mt-1" />
+                        )}
                       </td>
                       <td>
                         <span className={`admin-priority is-${priority}`}>
