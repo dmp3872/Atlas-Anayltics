@@ -1605,7 +1605,7 @@ export default function CoaWorkflowBoard({
                                 disabled={!!movingId}
                                 className="btn-secondary text-xs py-1 px-2 gap-1"
                               >
-                                <ArrowRight size={11} /> Return to Issued
+                                <ArrowRight size={11} /> Move to Issued
                               </button>
                             </>
                           )}
