@@ -112,6 +112,7 @@ BEGIN
   );
 
   v_slug := public.allocate_coa_slug();
+  -- Branded copy is its own public certificate: code, signature, and seal are not shared.
 
   INSERT INTO public.coas (
     user_id, sample_id, order_id, slug, sample_name, display_name,
@@ -139,15 +140,15 @@ BEGIN
     v_src.panel_results,
     v_src.chromatogram_data,
     v_src.overall_result,
-    v_src.is_public,
+    true,
     v_src.content_hash,
-    v_src.signature,
+    'AA-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
     '',
     v_src.vial_image,
     COALESCE(NULLIF(v_company.chromatograph_background, ''), ''),
     v_src.hplc_image,
-    v_src.seal_serial,
-    v_src.accession_number,
+    'SEAL-' || v_slug,
+    v_slug,
     COALESCE(v_src.coa_workflow_stage, 'issued'),
     v_src.verified_at,
     v_src.verified_by,
