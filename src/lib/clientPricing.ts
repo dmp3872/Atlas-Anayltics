@@ -36,6 +36,11 @@ export function clientAllowsFreeRetest(email?: string | null): boolean {
   return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
 }
 
+/** Manual wire checkout that records the order as paid. client@atlas only. */
+export function clientAllowsManualWire(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
+}
+
 export function atlasProPriceForClient(opts?: {
   email?: string | null;
   companyName?: string | null;
