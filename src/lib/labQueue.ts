@@ -1,7 +1,7 @@
 import { OrderSample, COA, Order, LabPriority, SampleStatus } from './types';
 import {
   ATLAS_PRO_PANEL, FULL_QC_PANEL, FENTANYL_OPTION_LABEL,
-  INDIVIDUAL_TESTS, TestMode,
+  INDIVIDUAL_TESTS, RD_PQ_PANEL, RD_PQ_TEST_ID, TestMode,
 } from './orderCatalog';
 import { parseSampleMetadata, orderSampleIncludesFentanyl, matchCoaForSample, hasIssuedCoaForSample } from './coaPanels';
 import { orderIsPayable } from './utils';
@@ -136,7 +136,12 @@ function testsFromMode(mode: TestMode, meta: Record<string, unknown>): string[] 
     );
   }
   const ids = Array.isArray(meta.individual_tests) ? meta.individual_tests as string[] : [];
-  return ids.map(id => INDIVIDUAL_TESTS.find(t => t.id === id)?.name ?? id);
+  const primary = typeof meta.primary_test_id === 'string' ? meta.primary_test_id : '';
+  const ordered = primary && !ids.includes(primary) ? [primary, ...ids] : ids;
+  return ordered.map(id => {
+    if (id === RD_PQ_TEST_ID) return RD_PQ_PANEL.name;
+    return INDIVIDUAL_TESTS.find(t => t.id === id)?.name ?? id;
+  });
 }
 
 export function testsLabelForSample(sample: OrderSample): string {

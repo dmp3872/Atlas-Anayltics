@@ -1,4 +1,5 @@
 import type { LabTestService } from './orderCatalog.js';
+import { RD_PQ_PANEL, RD_PQ_PRICE, RD_PQ_TEST_ID } from './orderCatalog.js';
 import { ATLAS_SAFETY_PRO_PRICE } from './submissionUtils.js';
 
 /** Hidden catalog row so bac-water lines can use an account rate without changing Atlas Pro. */
@@ -41,6 +42,11 @@ export function clientAllowsManualWire(email?: string | null): boolean {
   return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
 }
 
+/** $150 R&D purity and quantity option. client@atlaslabs only. */
+export function clientAllowsRdTesting(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
+}
+
 export function atlasProPriceForClient(opts?: {
   email?: string | null;
   companyName?: string | null;
@@ -63,11 +69,30 @@ export function applyClientCatalogPricing(
 ): LabTestService[] {
   const atlasProPrice = atlasProPriceForClient(opts);
   const bacWaterPrice = bacWaterPriceForClient(opts);
-  let next = catalog.filter(service => service.id !== BAC_WATER_ACCOUNT_RATE_ID);
+  let next = catalog.filter(service =>
+    service.id !== BAC_WATER_ACCOUNT_RATE_ID && service.id !== RD_PQ_TEST_ID,
+  );
   if (atlasProPrice !== ATLAS_SAFETY_PRO_PRICE) {
     next = next.map(service =>
       service.id === 'atlas_pro' ? { ...service, price: atlasProPrice } : service,
     );
+  }
+  if (clientAllowsRdTesting(opts?.email)) {
+    next = [
+      ...next,
+      {
+        id: RD_PQ_TEST_ID,
+        name: RD_PQ_PANEL.name,
+        description: RD_PQ_PANEL.features.join(', '),
+        price: RD_PQ_PRICE,
+        turnaroundDays: 3,
+        turnaroundLabel: '3 business days',
+        vialsRequired: RD_PQ_PANEL.vialsRequired,
+        available: true,
+        canBePrimary: true,
+        kind: 'package',
+      },
+    ];
   }
   if (bacWaterPrice != null) {
     next = [

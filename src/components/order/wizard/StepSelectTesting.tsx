@@ -16,6 +16,8 @@ import {
   packageCardMeta,
   sampleVialCount,
   findTestService,
+  RD_PQ_PRICE,
+  RD_PQ_TEST_ID,
 } from '../../../lib/orderCatalog';
 import { packageCapabilities } from '../../../lib/orderProjection';
 import { formatCurrency } from '../../../lib/utils';
@@ -133,6 +135,12 @@ export default function StepSelectTesting({
           Other sample types keep their package price.
         </p>
       )}
+      {catalog.some(test => test.id === RD_PQ_TEST_ID) && (
+        <p className="text-sm text-neutral-600">
+          R&D purity and quantity testing on this account is {formatCurrency(RD_PQ_PRICE)} per sample.
+          The laboratory flags those samples as R&D.
+        </p>
+      )}
 
       <section>
         <div className="grid md:grid-cols-2 gap-4 items-start">
@@ -200,7 +208,7 @@ export default function StepSelectTesting({
                   <p className="mt-4 mb-1">
                     <span className="text-3xl font-bold text-black tracking-tight">
                       {formatCurrency(
-                        bacWaterAccountPrice != null && test.kind === 'package'
+                        bacWaterAccountPrice != null && test.kind === 'package' && test.id !== RD_PQ_TEST_ID
                           ? bacWaterAccountPrice
                           : test.price,
                       )}
