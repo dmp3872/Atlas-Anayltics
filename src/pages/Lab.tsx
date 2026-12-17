@@ -1393,6 +1393,25 @@ export default function Lab() {
             ...(resolvedSampleMatrix ? { sample_matrix: resolvedSampleMatrix } : {}),
           };
 
+      const wasRestart = !!editingCoaId;
+      const existingForEdit = editingCoaId ? coas.find(c => c.id === editingCoaId) : undefined;
+      const existingStageForEdit = existingForEdit ? coaWorkflowStage(existingForEdit) : null;
+      const keepPublished = !!existingForEdit && (
+        existingStageForEdit === 'published' || !!existingForEdit.is_public
+      );
+      const keepVerified = !!existingForEdit && existingStageForEdit === 'verified' && !keepPublished;
+      const keepLive = keepPublished || keepVerified;
+      const previousVial = (existingForEdit?.vial_image || '').trim();
+      const formVial = (vialImage || '').trim();
+      const vialAdded = !!formVial && formVial !== previousVial;
+      // Adding a vial photo starts (or returns) the certificate in In testing.
+      // Live published/verified COAs stay where they are.
+      const issueStage: CoaWorkflowStage = keepPublished
+        ? 'published'
+        : keepVerified
+          ? 'verified'
+          : (vialAdded ? 'testing_in_progress' : 'issued');
+
       const payload = {
         user_id: form.clientId,
         sample_id: form.sampleId || null,
@@ -1486,37 +1505,29 @@ export default function Lab() {
               { panel_results: existing.panel_results, overall_result: existing.overall_result },
               { panel_results: cleanPanels, overall_result: form.overallResult },
             );
-            const existingStage = coaWorkflowStage(existing);
-            const keepLive = existingStage === 'published' || existingStage === 'verified' || !!existing.is_public;
             return appendCoaUpdateLog(
               withPrior,
               keepLive
                 ? formatPostIssueUpdateNote(existing, detail || 'Certificate details updated')
-                : (detail ? `Re-issued · ${detail}` : 'Certificate re-issued'),
+                : vialAdded
+                  ? 'Vial photo added — moved to In testing'
+                  : (detail ? `Re-issued · ${detail}` : 'Certificate re-issued'),
               { by: chemistByline },
             );
           }
           return appendCoaUpdateLog(
             withPrior,
-            'Certificate issued',
+            vialAdded ? 'Vial photo added — In testing' : 'Certificate issued',
             { by: chemistByline },
           );
         })(),
         overall_result: form.overallResult,
-        is_public: false,
-        coa_workflow_stage: 'issued',
+        is_public: keepPublished,
+        coa_workflow_stage: issueStage,
         content_hash,
         signature: `AA-${Date.now().toString(36).toUpperCase()}`,
       };
 
-      const wasRestart = !!editingCoaId;
-      const existingForEdit = editingCoaId ? coas.find(c => c.id === editingCoaId) : undefined;
-      const existingStageForEdit = existingForEdit ? coaWorkflowStage(existingForEdit) : null;
-      const keepPublished = !!existingForEdit && (
-        existingStageForEdit === 'published' || !!existingForEdit.is_public
-      );
-      const keepVerified = !!existingForEdit && existingStageForEdit === 'verified' && !keepPublished;
-      const keepLive = keepPublished || keepVerified;
       let issuedSlug = sampleCode;
 
       if (editingCoaId) {
@@ -1532,9 +1543,7 @@ export default function Lab() {
           verified_by: keepLive ? (existing?.verified_by ?? null) : null,
           published_at: keepPublished ? (existing?.published_at ?? new Date().toISOString()) : null,
           is_public: keepPublished,
-          coa_workflow_stage: (
-            keepPublished ? 'published' : keepVerified ? 'verified' : 'issued'
-          ) as CoaWorkflowStage,
+          coa_workflow_stage: issueStage,
         };
         const { error } = await supabase.from('coas').update(restartPatch).eq('id', editingCoaId);
         if (error) {
@@ -1575,7 +1584,7 @@ export default function Lab() {
         for (const brand of brandNames) {
           if (!brand.trim()) continue;
           if (primaryBrand && brand.trim().toLowerCase() === primaryBrand) continue;
-          await issueCoaForBrand({ ...payload, coa_workflow_stage: 'issued' }, brand, sampleCreatedAt);
+          await issueCoaForBrand({ ...payload, coa_workflow_stage: issueStage }, brand, sampleCreatedAt);
         }
       }
 
@@ -1599,7 +1608,7 @@ export default function Lab() {
                 }
               : {}),
           },
-          status: 'in_review',
+          status: issueStage === 'testing_in_progress' ? 'analyzing' : 'in_review',
         };
         const sampleUpdate = await supabase
           .from('order_samples')
@@ -1610,7 +1619,12 @@ export default function Lab() {
           await supabase.from('order_samples').update(withoutCol).eq('id', form.sampleId);
         }
         const orderId = form.orderId;
-        if (orderId) await supabase.from('orders').update({ status: 'in_review' }).eq('id', orderId);
+        if (orderId) {
+          await supabase
+            .from('orders')
+            .update({ status: issueStage === 'testing_in_progress' ? 'analyzing' : 'in_review' })
+            .eq('id', orderId);
+        }
       }
 
       setForm({ ...BLANK });
@@ -1628,8 +1642,12 @@ export default function Lab() {
         text: wasRestart
           ? (keepLive
             ? 'COA updated in place — still live for the client. Changes are on the update log.'
-            : 'COA restarted and re-issued (private). Send for review when ready.')
-          : 'COA issued (private). Verify it, then publish for the client.',
+            : vialAdded
+              ? 'Vial photo saved. This COA is In testing.'
+              : 'COA restarted and re-issued (private). Send for review when ready.')
+          : vialAdded
+            ? 'Vial photo saved. This COA is In testing.'
+            : 'COA issued (private). Verify it, then publish for the client.',
         slug: issuedSlug,
       });
       if (params.get('from') === 'queue') {
