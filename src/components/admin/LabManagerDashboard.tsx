@@ -12,6 +12,8 @@ import {
 import { downloadCsv } from "../../lib/exportCsv";
 import { supabase } from "../../lib/supabase";
 import { formatAgeHours } from "../../lib/adminMetrics";
+import { sampleIsRdTesting } from "../../lib/orderCatalog";
+import RdTestingBadge from "../lab/RdTestingBadge";
 interface Props {
   samples: OrderSample[];
   orders: Order[];
@@ -302,8 +304,9 @@ export default function LabManagerDashboard({
                   .map(({ sample, order, priority, ageHours }) => (
                     <tr key={sample.id}>
                       <td>
-                        <strong>
+                        <strong className="inline-flex items-center gap-1.5 flex-wrap">
                           {sample.display_name || sample.sample_name}
+                          {sampleIsRdTesting(sample.metadata) && <RdTestingBadge />}
                         </strong>
                         <Link
                           className="admin-cell-sub admin-text-link"

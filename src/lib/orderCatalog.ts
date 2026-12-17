@@ -319,6 +319,26 @@ export const FULL_QC_BUNDLED_TEST_IDS = [
   'sterility_pcr',
 ] as const;
 
+export const RD_PQ_TEST_ID = 'rd_pq';
+export const RD_PQ_PRICE = 150;
+
+export const RD_PQ_PANEL = {
+  id: RD_PQ_TEST_ID,
+  name: 'R&D Purity & Quantity',
+  tagline: 'Research and development · purity and quantity only',
+  description: 'Purity and quantity testing for R&D samples',
+  price: RD_PQ_PRICE,
+  vialsRequired: 1,
+  bundledTestIds: ['purity_hplc'] as string[],
+  includesConformity: false,
+  features: [
+    'Purity testing',
+    'Quantity testing',
+    'Flagged R&D for the laboratory',
+  ],
+  emphasized: false as const,
+};
+
 export const FULL_QC_PANEL = {
   id: 'full_qc' as const,
   name: 'Full QC Panel',
@@ -340,6 +360,7 @@ export const FULL_QC_PANEL = {
 export function packageCardMeta(id: string) {
   if (id === 'atlas_pro') return ATLAS_PRO_PANEL;
   if (id === 'full_qc') return FULL_QC_PANEL;
+  if (id === RD_PQ_TEST_ID) return RD_PQ_PANEL;
   return null;
 }
 
@@ -705,7 +726,20 @@ export function sampleChipLabel(sample: WizardSample, index: number): string {
   return parts.join(' · ');
 }
 
+export function isRdPqSelection(sample: Pick<WizardSample, 'primary_test_id'>): boolean {
+  return sample.primary_test_id === RD_PQ_TEST_ID;
+}
+
+export function sampleIsRdTesting(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false;
+  const meta = metadata as Record<string, unknown>;
+  return meta.rd_testing === true || meta.primary_test_id === RD_PQ_TEST_ID;
+}
+
 export function sampleTestPrice(sample: WizardSample, catalog: LabTestService[] = LAB_TEST_SERVICES): number {
+  if (isRdPqSelection(sample)) {
+    return findTestService(RD_PQ_TEST_ID, catalog)?.price ?? RD_PQ_PRICE;
+  }
   if (sample.category === 'bac_water') {
     const accountRate = findTestService('bac_water_account_rate', catalog);
     if (accountRate) return accountRate.price;
@@ -860,6 +894,9 @@ export function formatSampleTests(
   sample: WizardSample,
   catalog: LabTestService[] = LAB_TEST_SERVICES,
 ): string {
+  if (isRdPqSelection(sample)) {
+    return findTestService(RD_PQ_TEST_ID, catalog)?.name ?? RD_PQ_PANEL.name;
+  }
   if (sample.test_mode === 'atlas_pro') {
     const base = findTestService('atlas_pro', catalog)?.name ?? ATLAS_PRO_PANEL.name;
     if (sample.include_fentanyl) return `${base} (+ ${FENTANYL_OPTION_LABEL})`;
@@ -940,6 +977,7 @@ export function sampleMetadataPayload(
     brand_names: sample.brand_names.filter(Boolean),
     rush: sample.rush,
     include_fentanyl: sampleIncludesFentanyl(sample),
+    rd_testing: isRdPqSelection(sample),
     client_reference: sample.client_reference,
     special_instructions: sample.special_instructions,
     tests_label: formatSampleTests(sample, catalog),
@@ -981,11 +1019,17 @@ export function sampleIncludesConformity(sample: Pick<WizardSample, 'test_mode' 
 
 export function applyPrimaryTest(sample: WizardSample, primaryId: string): WizardSample {
   const mode = resolveTestMode(primaryId);
+  const rd = primaryId === RD_PQ_TEST_ID;
   return {
     ...sample,
     primary_test_id: primaryId,
     test_mode: mode,
-    individual_tests: isPackageMode(mode) ? bundledTestsForMode(mode) : sample.individual_tests.filter(id => id !== primaryId),
+    individual_tests: isPackageMode(mode)
+      ? bundledTestsForMode(mode)
+      : rd
+        ? []
+        : sample.individual_tests.filter(id => id !== primaryId && id !== RD_PQ_TEST_ID),
+    conformity_extra: rd ? 0 : sample.conformity_extra,
     include_fentanyl: mode === 'atlas_pro' ? sample.include_fentanyl : false,
   };
 }
@@ -1008,6 +1052,9 @@ export function toggleAddonTest(sample: WizardSample, testId: string): WizardSam
  * Replaces separate primary + addon toggles for individual assays.
  */
 export function toggleAlaCarteAssay(sample: WizardSample, testId: string): WizardSample {
+  if (testId === RD_PQ_TEST_ID || sample.primary_test_id === RD_PQ_TEST_ID) {
+    return applyPrimaryTest({ ...sample, individual_tests: [], conformity_extra: 0 }, testId);
+  }
   if (isPackageMode(sample.test_mode) || !sample.primary_test_id) {
     return applyPrimaryTest({ ...sample, individual_tests: [] }, testId);
   }
