@@ -695,7 +695,7 @@ export default function Lab() {
   const linkedMeta = linkedSample ? parseSampleMetadata(linkedSample.metadata) : null;
   const linkedOrder = form.orderId ? orders.find(o => o.id === form.orderId) : null;
   const linkedClient = form.clientId ? clients.find(c => c.id === form.clientId) : undefined;
-  /** Assays on the customer's order — always included when issuing the COA. */
+  /** Assays the customer ordered. Used to pre-check the form; the chemist can change them. */
   const orderedAssayIdSet = useMemo(() => {
     if (!linkedSample) return new Set<string>();
     return new Set(
@@ -705,52 +705,6 @@ export default function Lab() {
       }),
     );
   }, [linkedSample, linkedMeta?.test_mode]);
-  const orderedLocked = useMemo(() => ({
-    includeSterility:
-      orderedAssayIdSet.has('sterility_culture') || orderedAssayIdSet.has('sterility_pcr'),
-    includeEndotoxin: orderedAssayIdSet.has('endotoxin_usp85'),
-    includeHeavyMetals: orderedAssayIdSet.has('heavy_metals_icpms'),
-    includeFentanyl: orderedAssayIdSet.has('fentanyl_detection'),
-    includePh: orderedAssayIdSet.has('ph'),
-    includeBenzylPq: orderedAssayIdSet.has('benzyl_alcohol_pq'),
-    includeMolecularWeight: false,
-  }), [orderedAssayIdSet]);
-
-  // Keep ordered assays checked so result-entry fields stay available while issuing.
-  useEffect(() => {
-    if (
-      !orderedLocked.includeSterility
-      && !orderedLocked.includeEndotoxin
-      && !orderedLocked.includeHeavyMetals
-      && !orderedLocked.includeFentanyl
-      && !orderedLocked.includePh
-      && !orderedLocked.includeBenzylPq
-    ) {
-      return;
-    }
-    setLabResults(prev => {
-      const next = {
-        ...prev,
-        includeSterility: prev.includeSterility || orderedLocked.includeSterility,
-        includeEndotoxin: prev.includeEndotoxin || orderedLocked.includeEndotoxin,
-        includeHeavyMetals: prev.includeHeavyMetals || orderedLocked.includeHeavyMetals,
-        includeFentanyl: prev.includeFentanyl || orderedLocked.includeFentanyl,
-        includePh: prev.includePh || orderedLocked.includePh,
-        includeBenzylPq: prev.includeBenzylPq || orderedLocked.includeBenzylPq,
-      };
-      if (
-        next.includeSterility === prev.includeSterility
-        && next.includeEndotoxin === prev.includeEndotoxin
-        && next.includeHeavyMetals === prev.includeHeavyMetals
-        && next.includeFentanyl === prev.includeFentanyl
-        && next.includePh === prev.includePh
-        && next.includeBenzylPq === prev.includeBenzylPq
-      ) {
-        return prev;
-      }
-      return next;
-    });
-  }, [orderedLocked]);
 
   const issuePreviewSample = useMemo(() => {
     return wizardSampleFromOrderSample(
@@ -1217,9 +1171,6 @@ export default function Lab() {
       setMsg({ type: 'error', text: 'Enter the received date.' });
       return;
     }
-    const orderedIncludes = linkedSample
-      ? buildLabResultsFromSample(linkedSample.metadata, linkedSample.sample_name)
-      : null;
     const isBacCoa = bacWaterMode;
     const overMaxPurity = !isBacCoa && (
       purityExceedsMax(labResults.netPurity)
@@ -1240,35 +1191,20 @@ export default function Lab() {
       const intakeForProjection = form.receivedDate.trim()
         || isoToLocalDateInput(sampleIntakeAt(linkedSample))
         || localDateInputValue();
-      // Ordered assays always land on the COA. Chemists may add optional sections
-      // (pH, benzyl, MW) but cannot omit assays present on the order.
+      // The chemist’s Include on COA checks are the source of truth. The order
+      // only pre-checks them when the form is opened.
       const resultsForPanels: LabCoaResults = {
         ...labResults,
-        includeSterility: labResults.includeSterility || !!orderedIncludes?.includeSterility,
-        includeEndotoxin: labResults.includeEndotoxin || !!orderedIncludes?.includeEndotoxin,
-        includeHeavyMetals: labResults.includeHeavyMetals || !!orderedIncludes?.includeHeavyMetals,
-        includeFentanyl: labResults.includeFentanyl || !!orderedIncludes?.includeFentanyl,
-        includeBenzylPq: labResults.includeBenzylPq || !!orderedIncludes?.includeBenzylPq,
-        includePh: labResults.includePh || !!orderedIncludes?.includePh,
-        sterilityMethod:
-          (labResults.includeSterility || orderedIncludes?.includeSterility)
-            ? (labResults.sterilityMethod === 'pcr' && orderedIncludes?.sterilityMethod === 'culture_14_day'
-              ? 'culture_14_day'
-              : labResults.sterilityMethod)
-            : labResults.sterilityMethod,
         sterilityProjectedCompletion:
-          (labResults.includeSterility || orderedIncludes?.includeSterility)
-          && (
-            labResults.sterilityMethod === 'culture_14_day'
-            || orderedIncludes?.sterilityMethod === 'culture_14_day'
-          )
+          labResults.includeSterility
+          && labResults.sterilityMethod === 'culture_14_day'
           && labResults.sterilityPass === null
             ? (labResults.sterilityProjectedCompletion.trim()
               || defaultCultureProjectedCompletion(intakeForProjection))
             : '',
       };
       const existingForSterility = editingCoaId ? coas.find(c => c.id === editingCoaId) : undefined;
-      const sterilityResultAt = (resultsForPanels.includeSterility || !!orderedIncludes?.includeSterility)
+      const sterilityResultAt = resultsForPanels.includeSterility
         ? resolveSterilityResultEnteredAt(
           existingForSterility?.result_summary as Record<string, unknown> | undefined,
           resultsForPanels.sterilityPass,
@@ -2267,7 +2203,7 @@ export default function Lab() {
                     <div>
                       <p className="text-sm font-semibold text-black">Include on COA</p>
                       <p className="text-xs text-neutral-500 mt-0.5">
-                        Tests on the order are always included. Optional sections can be added by the chemist.
+                        Checked from the customer’s order. Uncheck any test that should not be completed, or check one to add it.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -2280,23 +2216,31 @@ export default function Lab() {
                         ['includeFentanyl', 'Fentanyl'],
                         ['includeMolecularWeight', 'Molecular Weight'],
                       ] as const).map(([key, label]) => {
-                        const locked = orderedLocked[key] || (key === 'includePh' && labResults.phOnly);
-                        const checked = !!labResults[key] || locked;
+                        const checked = key === 'includePh'
+                          ? !!labResults.includePh || labResults.phOnly
+                          : !!labResults[key];
                         return (
                           <label
                             key={key}
-                            className={`inline-flex items-center gap-1.5 text-xs text-neutral-700 ${
-                              locked ? 'opacity-90' : 'cursor-pointer'
-                            }`}
+                            className="inline-flex items-center gap-1.5 text-xs text-neutral-700 cursor-pointer"
                           >
                             <input
                               type="checkbox"
                               checked={checked}
-                              disabled={locked}
-                              onChange={e => updateResults({ [key]: e.target.checked })}
-                              className="rounded border-atlas-border disabled:opacity-70"
+                              onChange={e => {
+                                const on = e.target.checked;
+                                if (key === 'includePh') {
+                                  updateResults({
+                                    includePh: on,
+                                    ...(on ? {} : { phOnly: false }),
+                                  });
+                                  return;
+                                }
+                                updateResults({ [key]: on });
+                              }}
+                              className="rounded border-atlas-border"
                             />
-                            {label}{locked ? ' (ordered)' : ''}
+                            {label}
                           </label>
                         );
                       })}

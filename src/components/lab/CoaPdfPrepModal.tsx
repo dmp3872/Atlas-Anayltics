@@ -58,7 +58,6 @@ import {
 import { sampleIsBacWater } from '../../lib/coaPanels';
 import { downloadCoaPdf, openCoaPrintView } from '../../lib/coaPdf';
 import { LABEL_CLAIM_UNITS, labelClaimFromSummary } from '../../lib/orderCatalog';
-import { orderedAssayIds } from '../../lib/orderProjection';
 import {
   chromatogramDataFromParsed,
   type ParsedChromatogram,
@@ -179,25 +178,6 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
   const [includePh, setIncludePh] = useState(() => resolveIncludePh(coa, sampleMetadata));
   const [includeBenzylPq, setIncludeBenzylPq] = useState(() => resolveIncludeBenzylPq(coa, sampleMetadata));
   const [includeChromatogram, setIncludeChromatogram] = useState(() => coaShowsChromatogram(coa.result_summary));
-  const orderedLocked = useMemo(() => {
-    if (!sampleMetadata) {
-      return {
-        sterility: false,
-        endotoxin: false,
-        heavyMetals: false,
-        ph: false,
-        benzyl: false,
-      };
-    }
-    const ids = new Set(orderedAssayIds({ metadata: sampleMetadata }));
-    return {
-      sterility: ids.has('sterility_culture') || ids.has('sterility_pcr'),
-      endotoxin: ids.has('endotoxin_usp85'),
-      heavyMetals: ids.has('heavy_metals_icpms'),
-      ph: ids.has('ph'),
-      benzyl: ids.has('benzyl_alcohol_pq'),
-    };
-  }, [sampleMetadata]);
   const bacWaterMode = isBacWaterCoaContext({
     metadata: sampleMetadata,
     matrixType: typeof (coa.result_summary as { matrix_type?: string } | null)?.matrix_type === 'string'
@@ -403,12 +383,12 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
         endotoxin_pass: endotoxinPass,
         heavy_metals_pass: heavyMetalsPass,
         heavy_metals: heavyMetals,
-        include_sterility: includeSterility || orderedLocked.sterility,
-        include_endotoxin: includeEndotoxin || orderedLocked.endotoxin,
-        include_heavy_metals: includeHeavyMetals || orderedLocked.heavyMetals,
-        include_ph: includePh || orderedLocked.ph,
+        include_sterility: includeSterility,
+        include_endotoxin: includeEndotoxin,
+        include_heavy_metals: includeHeavyMetals,
+        include_ph: includePh,
         ph_result: phResult,
-        include_benzyl_pq: includeBenzylPq || orderedLocked.benzyl,
+        include_benzyl_pq: includeBenzylPq,
         benzyl_assay_nominal: normalizeBenzylAssayNominal(benzylAssayNominal),
         benzyl_purity: benzylPurity,
         benzyl_quantity: benzylQuantity,
@@ -777,31 +757,28 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                 <div className="pt-4 space-y-2">
                   <p className="text-sm font-semibold text-black">Include on COA</p>
                   <p className="text-xs text-neutral-500">
-                    Tests on the order stay on the certificate. Optional sections can still be added.
+                    Checked from the order. Uncheck any test that should not be completed, or check one to add it.
                   </p>
                   <div className="flex flex-wrap gap-x-4 gap-y-2">
                     {([
-                      [includeSterility || orderedLocked.sterility, setIncludeSterility, 'Sterility', orderedLocked.sterility],
-                      [includeEndotoxin || orderedLocked.endotoxin, setIncludeEndotoxin, 'Endotoxin', orderedLocked.endotoxin],
-                      [includeHeavyMetals || orderedLocked.heavyMetals, setIncludeHeavyMetals, 'Heavy Metals', orderedLocked.heavyMetals],
-                      [includePh || orderedLocked.ph, setIncludePh, 'pH', orderedLocked.ph],
-                      [includeBenzylPq || orderedLocked.benzyl, setIncludeBenzylPq, 'Benzyl Alcohol', orderedLocked.benzyl],
-                      [includeMolecularWeight, setIncludeMolecularWeight, 'Molecular Weight', false],
-                    ] as const).map(([checked, setChecked, label, locked]) => (
+                      [includeSterility, setIncludeSterility, 'Sterility'],
+                      [includeEndotoxin, setIncludeEndotoxin, 'Endotoxin'],
+                      [includeHeavyMetals, setIncludeHeavyMetals, 'Heavy Metals'],
+                      [includePh, setIncludePh, 'pH'],
+                      [includeBenzylPq, setIncludeBenzylPq, 'Benzyl Alcohol'],
+                      [includeMolecularWeight, setIncludeMolecularWeight, 'Molecular Weight'],
+                    ] as const).map(([checked, setChecked, label]) => (
                       <label
                         key={label}
-                        className={`inline-flex items-center gap-1.5 text-xs text-neutral-700 ${
-                          locked ? 'opacity-90' : 'cursor-pointer'
-                        }`}
+                        className="inline-flex items-center gap-1.5 text-xs text-neutral-700 cursor-pointer"
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={locked}
                           onChange={e => setChecked(e.target.checked)}
-                          className="rounded border-atlas-border disabled:opacity-70"
+                          className="rounded border-atlas-border"
                         />
-                        {label}{locked ? ' (ordered)' : ''}
+                        {label}
                       </label>
                     ))}
                   </div>
@@ -824,7 +801,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                   </div>
                 </div>
 
-                { (includeSterility || orderedLocked.sterility) && (
+                {includeSterility && (
                 <div className="space-y-3">
                   <h3 className="text-sm font-bold uppercase tracking-wide text-black">Sterility</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -890,7 +867,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                 </div>
                 )}
 
-                {(includeBenzylPq || orderedLocked.benzyl) && (
+                {includeBenzylPq && (
                 <div className="space-y-3">
                   <h3 className="text-sm font-bold uppercase tracking-wide text-black">
                     {bacWaterMode ? 'Bacteriostatic Water' : 'Benzyl Alcohol'}
@@ -956,7 +933,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                 </div>
                 )}
 
-                {(includePh || orderedLocked.ph) && (
+                {includePh && (
                 <div className="space-y-3">
                   <h3 className="text-sm font-bold uppercase tracking-wide text-black">pH</h3>
                   <p className="text-xs text-neutral-500">Specification on COA: {PH_SPEC_LABEL}</p>
@@ -982,7 +959,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                 </div>
                 )}
 
-                {(includeEndotoxin || orderedLocked.endotoxin) && (
+                {includeEndotoxin && (
                 <div className="space-y-3">
                   <h3 className="text-sm font-bold uppercase tracking-wide text-black">Endotoxins (LAL)</h3>
                   <p className="text-xs text-neutral-500">Specification on COA: {ENDOTOXIN_SPEC_EU_ML}</p>
@@ -1021,7 +998,7 @@ export default function CoaPdfPrepModal({ coa, sampleMetadata = null, onClose, o
                 </div>
                 )}
 
-                {(includeHeavyMetals || orderedLocked.heavyMetals) && (
+                {includeHeavyMetals && (
                 <div className="space-y-3">
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
