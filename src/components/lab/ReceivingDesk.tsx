@@ -13,7 +13,8 @@ import { useAuth } from '../../context/AuthContext';
 import PrintPackButton from './PrintPackButton';
 import { LAB_PRINT_PACK_ENABLED } from '../../lib/labFeatures';
 import { parseSampleMetadata } from '../../lib/coaPanels';
-import { LABEL_CLAIM_UNITS } from '../../lib/orderCatalog';
+import { LABEL_CLAIM_UNITS, sampleIsRdTesting } from '../../lib/orderCatalog';
+import RdTestingBadge from './RdTestingBadge';
 
 interface Props {
   orders: Order[];
@@ -372,8 +373,9 @@ export default function ReceivingDesk({ orders, samples, clients, onChanged }: P
                         >
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="font-semibold text-black text-sm">
+                              <p className="font-semibold text-black text-sm flex items-center gap-2 flex-wrap">
                                 {sample.display_name || sample.sample_name}
+                                {sampleIsRdTesting(sample.metadata) && <RdTestingBadge />}
                               </p>
                               <p className="text-xs text-neutral-600 mt-1">
                                 <span className="font-semibold text-neutral-800">Lot</span>

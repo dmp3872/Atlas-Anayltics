@@ -70,7 +70,8 @@ import OrderActionChecklist from '../components/order/OrderActionChecklist';
 import OrderNotesThread from '../components/order/OrderNotesThread';
 import OrderEtaEditor from '../components/order/OrderEtaEditor';
 import { fetchOrderActionItems, openActionCount } from '../lib/orderActions';
-import { LABEL_CLAIM_UNITS, SAMPLE_MATRICES, orderedVialCount, wizardSampleFromOrderSample, type WizardSample } from '../lib/orderCatalog';
+import { LABEL_CLAIM_UNITS, SAMPLE_MATRICES, orderedVialCount, sampleIsRdTesting, wizardSampleFromOrderSample, type WizardSample } from '../lib/orderCatalog';
+import RdTestingBadge from '../components/lab/RdTestingBadge';
 import { assayResultsFromPanels, assayChipStatusesFromPanels } from '../lib/coaDisplayPanels';
 import { parseOrderNotes } from '../lib/orderMeta';
 import { orderedAssayIds } from '../lib/orderProjection';
@@ -1880,6 +1881,9 @@ export default function Lab() {
                     )}
                     {labResults.includeFentanyl && (
                       <> · <strong>Fentanyl Detection</strong> requested</>
+                    )}
+                    {sampleIsRdTesting(linkedSample?.metadata) && (
+                      <> · <RdTestingBadge /></>
                     )}
                   </p>
                 </div>

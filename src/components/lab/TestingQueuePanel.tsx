@@ -18,6 +18,8 @@ import {
 import PriorityBanner from './PriorityBanner';
 import PrintPackButton from './PrintPackButton';
 import { sampleReceivedBy } from '../../lib/services/orderWorkflow';
+import { sampleIsRdTesting } from '../../lib/orderCatalog';
+import RdTestingBadge from './RdTestingBadge';
 
 export interface ChemistOption {
   id: string;
@@ -265,6 +267,7 @@ export default function TestingQueuePanel({
                       LIMS {sample.accession_number}
                     </span>
                   )}
+                  {sampleIsRdTesting(sample.metadata) && <RdTestingBadge />}
                 </div>
 
                 <div>
@@ -584,6 +587,7 @@ export default function TestingQueuePanel({
                   </p>
                 </button>
                 <div className="flex flex-wrap gap-1.5 justify-end flex-shrink-0 pt-0.5 items-center">
+                  {orderItems.some(item => sampleIsRdTesting(item.sample.metadata)) && <RdTestingBadge />}
                   <OrderContextBadges
                     noteCount={ctx?.noteCount}
                     openActions={ctx?.openActionCount}

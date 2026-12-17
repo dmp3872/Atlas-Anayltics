@@ -36,6 +36,8 @@ import OrderEtaEditor from '../../components/order/OrderEtaEditor';
 import { notifyOrderUpdate, notifyOrderEtaUpdated } from '../../lib/notifications';
 import { shippingModeLabel, resolveShippingMode } from '../../lib/shippingGuide';
 import { printShippingLabel } from '../../lib/shippingLabel';
+import { sampleIsRdTesting } from '../../lib/orderCatalog';
+import RdTestingBadge from '../../components/lab/RdTestingBadge';
 
 const ACTIVITY_LABELS: Record<string, string> = {
   ...ORDER_STATUS_LABELS,
@@ -376,6 +378,7 @@ export default function AdminOrderDetail() {
                     <Zap size={11} /> Rush
                   </span>
                 )}
+                {samples.some(sample => sampleIsRdTesting(sample.metadata)) && <RdTestingBadge />}
               </h1>
               <p className="text-sm text-neutral-500">
                 {order.company_name || '—'}
@@ -601,9 +604,10 @@ export default function AdminOrderDetail() {
                 <div key={sample.id} className="border border-atlas-border rounded-xl p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium text-black flex items-center gap-1.5">
+                      <p className="font-medium text-black flex items-center gap-1.5 flex-wrap">
                         <Package size={14} className="text-brand-600 flex-shrink-0" />
                         {sample.display_name || sample.sample_name}
+                        {sampleIsRdTesting(sample.metadata) && <RdTestingBadge />}
                       </p>
                       <p className="text-xs text-neutral-500 mt-0.5">
                         {sample.vial_count} vial{sample.vial_count === 1 ? '' : 's'}

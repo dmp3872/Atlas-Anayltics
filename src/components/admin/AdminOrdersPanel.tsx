@@ -19,6 +19,8 @@ import { hasIssuedCoaForSample } from "../../lib/coaPanels";
 import { resolveEtaAt } from "../../lib/etaHeat";
 import { formatAgeHours } from "../../lib/adminMetrics";
 import { ORDER_FILTERS, type OrdersFilter } from "../../lib/adminOrderFilters";
+import { sampleIsRdTesting } from "../../lib/orderCatalog";
+import RdTestingBadge from "../lab/RdTestingBadge";
 interface Props {
   orders: Order[];
   samples?: OrderSample[];
@@ -36,6 +38,7 @@ interface OrderQueueStats {
   sampleCount: number;
   pendingCount: number;
   oldestPendingHours: number;
+  rdTesting: boolean;
 }
 function isOverdue(order: Order) {
   const eta = resolveEtaAt(order);
@@ -74,8 +77,10 @@ export default function AdminOrdersPanel({
         sampleCount: 0,
         pendingCount: 0,
         oldestPendingHours: 0,
+        rdTesting: false,
       };
       stats.sampleCount++;
+      if (sampleIsRdTesting(sample.metadata)) stats.rdTesting = true;
       if (
         sample.status !== "complete" &&
         !hasIssuedCoaForSample(sample, coasBySample.get(sample.id) || [])
@@ -264,6 +269,7 @@ export default function AdminOrdersPanel({
                         <span className="admin-cell-sub">
                           {order.company_name || "Company not provided"}
                         </span>
+                        {stats?.rdTesting && <RdTestingBadge className="mt-1" />}
                       </td>
                       <td>
                         <span className="admin-status">
