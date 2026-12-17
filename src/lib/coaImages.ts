@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { COA, PanelResult } from './types';
+import { coaWorkflowStage } from './coaWorkflow';
 import {
   ENDOTOXIN_SPEC_EU_ML,
   HEAVY_METAL_NAMES,
@@ -895,21 +896,35 @@ export async function saveCoaPdfPrep(
     { panel_results, overall_result },
   );
   // Always log post-issue edits (including Pending ↔ PASS/FAIL) so the certificate audit trail stays complete.
-  const stage = hydrated.coa_workflow_stage;
-  const postIssue = stage === 'issued'
+  const stage = coaWorkflowStage(hydrated);
+  const previousVial = (hydrated.vial_image || '').trim();
+  const incomingVial = (prep.vial_image || '').trim();
+  const vialAdded = !!vialImage && !!incomingVial && incomingVial !== previousVial;
+  // A new vial photo belongs in In testing. Do not leave it in Issued, and do not
+  // pull a certificate that is already in review, verified, or published backward.
+  const moveToTesting = vialAdded && (stage === 'issued' || stage === 'awaiting_info');
+  const postIssue = !moveToTesting && (
+    stage === 'issued'
     || stage === 'pending_review'
     || stage === 'verified'
     || stage === 'published'
-    || hydrated.is_public;
-  const result_summary = postIssue
+    || hydrated.is_public
+  );
+  const result_summary = moveToTesting
     ? appendCoaUpdateLog(
       baseSummary,
-      formatPostIssueUpdateNote(hydrated, changeNote || 'Certificate details updated'),
+      ['Vial photo added — moved to In testing', changeNote].filter(Boolean).join(' · '),
     )
-    : (changeNote ? appendCoaUpdateLog(baseSummary, changeNote) : baseSummary);
+    : postIssue
+      ? appendCoaUpdateLog(
+        baseSummary,
+        formatPostIssueUpdateNote(hydrated, changeNote || 'Certificate details updated'),
+      )
+      : (changeNote ? appendCoaUpdateLog(baseSummary, changeNote) : baseSummary);
 
   const next: COA = {
     ...hydrated,
+    ...(moveToTesting ? { coa_workflow_stage: 'testing_in_progress' as const, is_public: false } : {}),
     vial_image: vialImage,
     chromatogram_image: watermark,
     hplc_image: hplcImage,
@@ -931,6 +946,7 @@ export async function saveCoaPdfPrep(
   };
 
   const direct = {
+    ...(moveToTesting ? { coa_workflow_stage: 'testing_in_progress', is_public: false } : {}),
     vial_image: vialImage || '',
     chromatogram_image: watermark,
     hplc_image: hplcImage || '',
