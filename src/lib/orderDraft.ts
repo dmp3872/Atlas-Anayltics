@@ -12,7 +12,7 @@ export interface OrderDraft {
   companyName: string;
   selectedCompanyId: string;
   cardholderName: string;
-  paymentMethod: 'card' | 'crypto';
+  paymentMethod: 'card' | 'crypto' | 'wire';
   generatePrepaidLabel: boolean;
   paymentAuthorized: boolean;
   updatedAt: string;
