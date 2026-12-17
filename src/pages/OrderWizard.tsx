@@ -33,7 +33,7 @@ import {
   validateSampleInformation,
   validateTestingSelection,
 } from '../lib/orderCatalog';
-import { applyClientCatalogPricing } from '../lib/clientPricing';
+import { applyClientCatalogPricing, clientAllowsManualWire } from '../lib/clientPricing';
 import { clearOrderDraft, loadOrderDraft, saveOrderDraft } from '../lib/orderDraft';
 import { generateOrderNumber } from '../lib/utils';
 import { generateShippingLabelId } from '../lib/shippingLabel';
@@ -150,6 +150,13 @@ export default function OrderWizard() {
       setPromoCode(draft.promoCode);
       setCompanyName(draft.companyName || profile?.company_name || '');
       setSelectedCompanyId(draft.selectedCompanyId || '');
+      if (
+        draft.paymentMethod === 'crypto'
+        || draft.paymentMethod === 'card'
+        || (draft.paymentMethod === 'wire' && clientAllowsManualWire(user.email))
+      ) {
+        setPaymentMethod(draft.paymentMethod);
+      }
       if (draft.promoCode.trim().toUpperCase() === 'ATLAS10') setPromoApplied(true);
     }
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -352,6 +359,7 @@ export default function OrderWizard() {
     forcePaid?: boolean;
     method?: SimulatedPaymentMethod;
     paymentIntentId?: string;
+    wireReference?: string;
   }) {
     if (!user || loading) {
       if (opts?.paymentIntentId) throw new Error('Order submission is already in progress.');
@@ -387,25 +395,36 @@ export default function OrderWizard() {
         coa_profile_id: selectedCompanyId,
         coa_profile_name: selectedCompany?.name ?? companyName,
         samples_detail: samples.map(s => sampleMetadataPayload(s, companyName, catalog)),
-        ...(piId
-          ? { payment_simulation: false, payment_provider: 'stripe', stripe_payment_intent_id: piId }
-          : {
-            payment_simulation: true,
-            payment_provider: method === 'crypto' ? 'crypto_placeholder' : 'stripe_placeholder',
-          }),
+        ...(method === 'wire'
+          ? { payment_simulation: false, payment_provider: 'manual_wire' }
+          : piId
+            ? { payment_simulation: false, payment_provider: 'stripe', stripe_payment_intent_id: piId }
+            : {
+              payment_simulation: true,
+              payment_provider: method === 'crypto' ? 'crypto_placeholder' : 'stripe_placeholder',
+            }),
       };
 
+      const wireReference = (opts?.wireReference || '').trim();
       const anyRush = samples.some(s => s.rush);
-      const paymentFields: Record<string, unknown> = piId
-        ? { payment_status: 'unpaid', payment_note: `Stripe payment processing · ${piId}` }
-        : {
+      const paymentFields: Record<string, unknown> = method === 'wire'
+        ? {
           payment_status: 'paid',
           paid_at: new Date().toISOString(),
-          payment_note:
-            method === 'crypto'
-              ? 'Simulated crypto payment (placeholder)'
-              : 'Simulated Stripe card payment (placeholder)',
-        };
+          payment_note: wireReference
+            ? `Manual wire — recorded as paid · ref ${wireReference}`
+            : 'Manual wire — recorded as paid',
+        }
+        : piId
+          ? { payment_status: 'unpaid', payment_note: `Stripe payment processing · ${piId}` }
+          : {
+            payment_status: 'paid',
+            paid_at: new Date().toISOString(),
+            payment_note:
+              method === 'crypto'
+                ? 'Simulated crypto payment (placeholder)'
+                : 'Simulated Stripe card payment (placeholder)',
+          };
       const orderPayload: Record<string, unknown> = {
         user_id: user.id,
         order_number: orderNumber,
@@ -459,7 +478,7 @@ export default function OrderWizard() {
       if (samplesError) throw samplesError;
 
       let paymentWarning: string | undefined;
-      if (piId) {
+      if (piId && method !== 'wire') {
         try {
           await confirmOrderPayment(order.id, piId);
         } catch (confirmErr) {
@@ -468,7 +487,7 @@ export default function OrderWizard() {
         }
       }
 
-      await notifyOrderUpdate(user.id, orderNumber, 'submitted');
+      await notifyOrderUpdate(user.id, orderNumber, method === 'wire' ? 'payment_confirmed' : 'submitted');
       clearOrderDraft(user.id);
 
       setSuccess({
@@ -516,6 +535,13 @@ export default function OrderWizard() {
 
   async function onStripeSucceeded(paymentIntentId: string) {
     await submitOrder({ forcePaid: true, method: 'card', paymentIntentId });
+  }
+
+  async function handleWirePayAndSubmit(wireReference: string) {
+    if (!clientAllowsManualWire(user?.email)) {
+      throw new Error('Manual wire is not available on this account.');
+    }
+    await submitOrder({ forcePaid: true, method: 'wire', wireReference });
   }
 
   function resetForAnotherOrder() {
@@ -728,6 +754,8 @@ export default function OrderWizard() {
                   disabled: loading,
                   note: readyExceptPayment ? undefined : 'Complete the confirmations above before paying.',
                 } : undefined}
+                onWirePayAndSubmit={handleWirePayAndSubmit}
+                allowWire={clientAllowsManualWire(user.email)}
                 readiness={readiness}
               />
             )}

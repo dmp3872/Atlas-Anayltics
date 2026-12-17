@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Check, CreditCard, Lock, Wallet } from 'lucide-react';
+import { Check, CreditCard, Landmark, Lock, Wallet } from 'lucide-react';
 import { formatCurrency } from '../../../lib/utils';
 import { stripeEnabled } from '../../../lib/stripeClient';
 import StripeCardCheckout, { StripeIntent } from '../../payment/StripeCardCheckout';
 
-export type SimulatedPaymentMethod = 'card' | 'crypto';
+export type SimulatedPaymentMethod = 'card' | 'crypto' | 'wire';
 
 export interface StripeCheckoutConfig {
   createIntent: () => Promise<StripeIntent>;
@@ -21,6 +21,10 @@ interface Props {
   onPaidChange: (paid: boolean) => void;
   /** After simulated card charge, submit (order wizard). */
   onCardPayAndSubmit?: () => Promise<void>;
+  /** Manual wire: record the order as paid and submit. */
+  onWirePayAndSubmit?: (wireReference: string) => Promise<void>;
+  /** Show manual wire for accounts that settle by wire. */
+  allowWire?: boolean;
   /** After simulated card or crypto authorization (branded COA, etc.). */
   onAuthorized?: () => Promise<void>;
   description?: string;
@@ -45,6 +49,8 @@ export default function OrderPaymentPlaceholder({
   onMethodChange,
   onPaidChange,
   onCardPayAndSubmit,
+  onWirePayAndSubmit,
+  allowWire = false,
   onAuthorized,
   description,
   paidDescription,
@@ -53,7 +59,9 @@ export default function OrderPaymentPlaceholder({
   footerNote,
   stripeCheckout,
 }: Props) {
-  const method: SimulatedPaymentMethod = CRYPTO_CHECKOUT_ENABLED ? requestedMethod : 'card';
+  const method: SimulatedPaymentMethod = (!CRYPTO_CHECKOUT_ENABLED && requestedMethod === 'crypto')
+    ? 'card'
+    : requestedMethod;
   const liveCard = stripeEnabled && !!stripeCheckout;
   const liveCardTab = liveCard && method === 'card';
   const [name, setName] = useState('');
@@ -62,6 +70,7 @@ export default function OrderPaymentPlaceholder({
   const [cvc, setCvc] = useState('');
   const [asset, setAsset] = useState<(typeof CRYPTO_ASSETS)[number]>('USDC');
   const [txRef, setTxRef] = useState('');
+  const [wireRef, setWireRef] = useState('');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
 
@@ -107,6 +116,22 @@ export default function OrderPaymentPlaceholder({
     }
   }
 
+  async function submitWire() {
+    setError('');
+    if (!onWirePayAndSubmit) {
+      setError('Manual wire is not available on this order.');
+      return;
+    }
+    setProcessing(true);
+    try {
+      await onWirePayAndSubmit(wireRef.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not submit the wire order.');
+    } finally {
+      setProcessing(false);
+    }
+  }
+
   async function simulateCryptoPay() {
     setError('');
     if (!txRef.trim() || txRef.trim().length < 6) {
@@ -141,14 +166,20 @@ export default function OrderPaymentPlaceholder({
             <p className="text-sm text-neutral-600 mt-0.5">
               {paidDescription || (
                 <>
-                  Simulated {method === 'crypto' ? `${asset} crypto` : 'card'} payment of{' '}
-                  {formatCurrency(amount)} succeeded. You can submit this order.
+                  {method === 'wire'
+                    ? `Manual wire of ${formatCurrency(amount)} recorded. This order is paid and in the lab queue.`
+                    : `Simulated ${method === 'crypto' ? `${asset} crypto` : 'card'} payment of ${formatCurrency(amount)} succeeded. You can submit this order.`}
                 </>
               )}
             </p>
             <p className="text-[11px] text-neutral-500 mt-2 flex items-center gap-1">
               <Lock size={11} />
-              {method === 'crypto' ? 'Crypto placeholder' : 'Stripe placeholder'} — not a live transfer
+              {method === 'wire'
+                ? 'Recorded as paid — no card charge'
+                : method === 'crypto'
+                  ? 'Crypto placeholder'
+                  : 'Stripe placeholder'}
+              {method === 'wire' ? '' : ' — not a live transfer'}
             </p>
             <button
               type="button"
@@ -168,7 +199,9 @@ export default function OrderPaymentPlaceholder({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="font-bold text-black flex items-center gap-2">
-            {method === 'crypto' ? (
+            {method === 'wire' ? (
+              <Landmark size={18} className="text-brand-700" />
+            ) : method === 'crypto' ? (
               <Wallet size={18} className="text-brand-700" />
             ) : (
               <CreditCard size={18} className="text-brand-700" />
@@ -176,20 +209,22 @@ export default function OrderPaymentPlaceholder({
             Payment
           </h3>
           <p className="text-sm text-neutral-500 mt-1">
-            {liveCardTab
-              ? `Pay ${formatCurrency(amount)} by card. Your card is charged and the laboratory order submits automatically.`
-              : description || `Pay ${formatCurrency(amount)} to unlock order submission. Live Stripe / crypto checkout comes later.`}
+            {method === 'wire'
+              ? `Manual wire records this ${formatCurrency(amount)} order as paid and sends it to the lab.`
+              : liveCardTab
+                ? `Pay ${formatCurrency(amount)} by card. Your card is charged and the laboratory order submits automatically.`
+                : description || `Pay ${formatCurrency(amount)} to unlock order submission. Live Stripe / crypto checkout comes later.`}
           </p>
         </div>
-        {!liveCardTab && (
+        {method !== 'wire' && !liveCardTab && (
           <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-1 rounded">
             Simulation
           </span>
         )}
       </div>
 
-      {CRYPTO_CHECKOUT_ENABLED && (
-      <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Payment method">
+      {(CRYPTO_CHECKOUT_ENABLED || allowWire) && (
+      <div className={`grid gap-2 ${CRYPTO_CHECKOUT_ENABLED && allowWire ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="Payment method">
         <button
           type="button"
           role="tab"
@@ -206,6 +241,7 @@ export default function OrderPaymentPlaceholder({
           </p>
           <p className="text-xs text-neutral-500 mt-0.5">{liveCard ? 'Secure checkout via Stripe' : 'Stripe placeholder'}</p>
         </button>
+        {CRYPTO_CHECKOUT_ENABLED && (
         <button
           type="button"
           role="tab"
@@ -222,6 +258,25 @@ export default function OrderPaymentPlaceholder({
           </p>
           <p className="text-xs text-neutral-500 mt-0.5">USDC, USDT, BTC, ETH</p>
         </button>
+        )}
+        {allowWire && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={method === 'wire'}
+            onClick={() => selectMethod('wire')}
+            className={`rounded-xl border-2 px-3 py-3 text-left transition-colors ${
+              method === 'wire'
+                ? 'border-brand-500 bg-brand-50'
+                : 'border-atlas-border bg-white hover:border-brand-300'
+            }`}
+          >
+            <p className="text-sm font-bold text-black flex items-center gap-1.5">
+              <Landmark size={15} /> Wire
+            </p>
+            <p className="text-xs text-neutral-500 mt-0.5">Recorded as paid</p>
+          </button>
+        )}
       </div>
       )}
 
@@ -284,6 +339,22 @@ export default function OrderPaymentPlaceholder({
             />
           </div>
         </div>
+      ) : method === 'wire' ? (
+        <div className="space-y-3">
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-950">
+            This order is marked paid when you submit. Send the wire for {formatCurrency(amount)} on your usual instructions. The lab will process the samples without waiting on a card charge.
+          </div>
+          <div>
+            <label className="label" htmlFor="manual-wire-ref">Wire reference (optional)</label>
+            <input
+              id="manual-wire-ref"
+              className="input-field font-mono"
+              value={wireRef}
+              onChange={e => setWireRef(e.target.value)}
+              placeholder="Bank reference or invoice note"
+            />
+          </div>
+        </div>
       ) : (
         <div className="space-y-3">
           <div>
@@ -332,21 +403,25 @@ export default function OrderPaymentPlaceholder({
           <button
             type="button"
             className="btn-primary w-full sm:w-auto gap-2"
-            disabled={processing || amount <= 0}
-            onClick={() => void (method === 'crypto' ? simulateCryptoPay() : simulateCardPay())}
+            disabled={processing || (method !== 'wire' && amount <= 0)}
+            onClick={() => void (method === 'wire' ? submitWire() : method === 'crypto' ? simulateCryptoPay() : simulateCardPay())}
           >
             {processing
-              ? (processingLabel || (method === 'card' ? 'Paying & submitting…' : 'Authorizing…'))
+              ? (processingLabel || (method === 'wire' ? 'Submitting paid order…' : method === 'card' ? 'Paying & submitting…' : 'Authorizing…'))
               : payButtonLabel
-                || (method === 'crypto'
-                  ? `Simulate ${asset} payment · ${formatCurrency(amount)}`
-                  : `Pay & submit order · ${formatCurrency(amount)}`)}
+                || (method === 'wire'
+                  ? `Submit paid wire order · ${formatCurrency(amount)}`
+                  : method === 'crypto'
+                    ? `Simulate ${asset} payment · ${formatCurrency(amount)}`
+                    : `Pay & submit order · ${formatCurrency(amount)}`)}
           </button>
           <p className="text-[11px] text-neutral-500 flex items-center gap-1">
             <Lock size={11} />
-            {footerNote || (method === 'card'
-              ? 'Simulated card charge — submits the laboratory order automatically.'
-              : 'No real transfer — simulate crypto payment, then submit below.')}
+            {footerNote || (method === 'wire'
+              ? 'No card charge. The order is recorded as paid and enters the lab queue.'
+              : method === 'card'
+                ? 'Simulated card charge — submits the laboratory order automatically.'
+                : 'No real transfer — simulate crypto payment, then submit below.')}
           </p>
         </>
       )}
