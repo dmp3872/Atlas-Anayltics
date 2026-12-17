@@ -45,6 +45,8 @@ interface Props {
   paymentMethod: SimulatedPaymentMethod;
   onPaymentMethodChange: (method: SimulatedPaymentMethod) => void;
   onCardPayAndSubmit?: () => Promise<void>;
+  onWirePayAndSubmit?: (wireReference: string) => Promise<void>;
+  allowWire?: boolean;
   readiness?: ReadinessReport;
 }
 
@@ -68,6 +70,8 @@ export default function StepReviewSubmit({
   paymentMethod,
   onPaymentMethodChange,
   onCardPayAndSubmit,
+  onWirePayAndSubmit,
+  allowWire = false,
   readiness,
 }: Props) {
   const totals = orderTotals(samples, companyName, catalog);
@@ -286,6 +290,8 @@ export default function StepReviewSubmit({
         onMethodChange={onPaymentMethodChange}
         onPaidChange={onPaymentPaidChange}
         onCardPayAndSubmit={onCardPayAndSubmit}
+        onWirePayAndSubmit={onWirePayAndSubmit}
+        allowWire={allowWire}
       />
     </div>
   );

@@ -64,7 +64,7 @@ export interface Order {
   shipping_label_id?: string;
   /** Snapshot: client was RFID-preboarded when the order was placed. */
   shipping_preboarded?: boolean;
-  payment_method?: 'card' | 'crypto';
+  payment_method?: 'card' | 'crypto' | 'wire';
   payment_status?: PaymentStatus;
   paid_at?: string | null;
   paid_by?: string | null;

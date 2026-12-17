@@ -1149,6 +1149,11 @@ export default function Portal() {
                             Paid via cryptocurrency · transaction confirmed at checkout
                           </p>
                         )}
+                        {order.payment_method === 'wire' && orderIsPayable(order.payment_status) && (
+                          <p className="px-5 py-3 text-xs text-emerald-900 bg-emerald-50 border-b border-emerald-100">
+                            Paid by manual wire{order.payment_note ? ` · ${order.payment_note}` : ''}
+                          </p>
+                        )}
                         {orderSamples.length === 0 ? (
                           <p className="px-5 py-4 text-sm text-neutral-500">No samples recorded for this order.</p>
                         ) : orderSamples.map(s => {
