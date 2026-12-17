@@ -161,6 +161,19 @@ export async function cloneCoaForBrandServer(opts: {
     slug = allocateSlug();
   }
 
+  // Own public certificate identity. Assay data stays the same; the code, signature,
+  // and seal are unique so /verify?slug=… opens this brand, not the source COA.
+  const stamp = Date.now().toString(36).toUpperCase();
+  const signature = `AA-${stamp}`;
+  const sealSerial = `SEAL-${slug}`;
+  summary.certificate_code = slug;
+  summary.brand_verification = {
+    slug,
+    company_name: company.name,
+    signature,
+    seal_serial: sealSerial,
+  };
+
   const payload = {
     user_id: src.user_id,
     sample_id: src.sample_id,
@@ -178,16 +191,16 @@ export async function cloneCoaForBrandServer(opts: {
     panel_results: src.panel_results,
     chromatogram_data: src.chromatogram_data,
     overall_result: src.overall_result,
-    is_public: src.is_public,
+    is_public: src.is_public !== false,
     content_hash: src.content_hash,
-    signature: src.signature,
+    signature,
     pdf_url: '',
     vial_image: src.vial_image || '',
     // Never carry the source brand's HPLC watermark onto a different company.
     chromatogram_image: company.chromatograph_background || '',
     hplc_image: src.hplc_image || '',
-    seal_serial: src.seal_serial,
-    accession_number: src.accession_number,
+    seal_serial: sealSerial,
+    accession_number: slug,
     coa_workflow_stage: src.coa_workflow_stage || 'issued',
     verified_at: src.verified_at,
     verified_by: src.verified_by,
