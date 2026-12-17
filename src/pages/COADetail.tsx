@@ -29,6 +29,7 @@ import CoaQrCode from '../components/coa/CoaQrCode';
 import { chromatogramNoteForSample } from '../lib/coaCompoundNotes';
 import { coaAllowsBrandedCopy } from '../lib/coaProfile';
 import BrandedCoaPurchaseModal from '../components/coa/BrandedCoaPurchaseModal';
+import FreeRetestButton from '../components/portal/FreeRetestButton';
 
 function footerDate(iso: string): string {
   const d = new Date(iso);
@@ -844,6 +845,14 @@ export default function COADetail() {
               >
                 <Building2 size={16} /> Additional COA $50
               </button>
+            )}
+            {isOwner && user && !hideChrome && (
+              <FreeRetestButton
+                email={user.email}
+                userId={user.id}
+                coa={coa}
+                className="btn-outline flex-1 gap-2 justify-center text-sm"
+              />
             )}
             <button
               type="button"

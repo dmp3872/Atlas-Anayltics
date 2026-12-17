@@ -47,6 +47,8 @@ import CoaReadyCelebration from '../components/coa/CoaReadyCelebration';
 import BrandedCoaPurchaseModal from '../components/coa/BrandedCoaPurchaseModal';
 import OrderBrandingEditor from '../components/portal/OrderBrandingEditor';
 import { coaAllowsBrandedCopy } from '../lib/coaProfile';
+import FreeRetestButton from '../components/portal/FreeRetestButton';
+import { coaHasFailedResult } from '../lib/freeRetest';
 import { fetchSeenCoaCelebrations, markCoaCelebrationSeen } from '../lib/orderMessages';
 
 type PortalTab = 'home' | 'getting-started' | 'peptide-requests' | 'coas' | 'samples' | 'orders' | 'invoices' | 'payments' | 'account' | 'widget' | 'team';
@@ -943,6 +945,14 @@ export default function Portal() {
                                         <Building2 size={11} /> Additional COA{POST_ISSUE_BRAND_FEE > 0 ? ` ${formatCurrency(POST_ISSUE_BRAND_FEE)}` : ''}
                                       </button>
                                     )}
+                                    {user && all.some(coaHasFailedResult) && (
+                                      <FreeRetestButton
+                                        email={user.email}
+                                        userId={user.id}
+                                        coa={all.find(coaHasFailedResult) || primary}
+                                        sample={sample}
+                                      />
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -1264,7 +1274,7 @@ export default function Portal() {
                                   />
                                 </div>
                               </div>
-                              <div className="flex-shrink-0">
+                              <div className="flex-shrink-0 flex flex-col items-end gap-1.5">
                                 {s.status === 'cancelled' ? (
                                   <span className="text-xs font-semibold text-neutral-500 whitespace-nowrap inline-flex items-center gap-1">
                                     <XCircle size={12} /> Cancelled
@@ -1291,6 +1301,14 @@ export default function Portal() {
                                   <Link to={`/sample/${s.id}/coa`} className="btn-outline text-xs py-1.5 gap-1 inline-flex whitespace-nowrap border-amber-300 text-amber-700 hover:bg-amber-50">
                                     <Clock size={12} /> View partial COA
                                   </Link>
+                                )}
+                                {user && coa && coaHasFailedResult(coa) && (
+                                  <FreeRetestButton
+                                    email={user.email}
+                                    userId={user.id}
+                                    coa={coa}
+                                    sample={s}
+                                  />
                                 )}
                               </div>
                             </div>
