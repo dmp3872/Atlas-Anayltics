@@ -1,6 +1,14 @@
 import type { LabTestService } from './orderCatalog';
 import { ATLAS_SAFETY_PRO_PRICE } from './submissionUtils';
 
+/** Hidden catalog row so bac-water lines can use an account rate without changing Atlas Pro. */
+export const BAC_WATER_ACCOUNT_RATE_ID = 'bac_water_account_rate';
+
+/** Bacteriostatic water testing price by login email. Atlas Pro stays on its own rate. */
+const BAC_WATER_PRICE_BY_EMAIL: Record<string, number> = {
+  'client@atlaslabs.test': 200,
+};
+
 /** Negotiated Atlas Safety Pro (Atlas Pro) package prices by login email. */
 const ATLAS_PRO_PRICE_BY_EMAIL: Record<string, number> = {
   'client@atlaslabs.test': 500, // Valor Peptides
@@ -15,6 +23,18 @@ const ATLAS_PRO_PRICE_BY_COMPANY: Record<string, number> = {
   'valor peptides': 500,
   ang: 500,
 };
+
+export function bacWaterPriceForClient(opts?: {
+  email?: string | null;
+}): number | null {
+  const email = (opts?.email || '').trim().toLowerCase();
+  if (!email || BAC_WATER_PRICE_BY_EMAIL[email] == null) return null;
+  return BAC_WATER_PRICE_BY_EMAIL[email]!;
+}
+
+export function clientAllowsFreeRetest(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
+}
 
 export function atlasProPriceForClient(opts?: {
   email?: string | null;
@@ -37,8 +57,29 @@ export function applyClientCatalogPricing(
   opts?: { email?: string | null; companyName?: string | null },
 ): LabTestService[] {
   const atlasProPrice = atlasProPriceForClient(opts);
-  if (atlasProPrice === ATLAS_SAFETY_PRO_PRICE) return catalog;
-  return catalog.map(service =>
-    service.id === 'atlas_pro' ? { ...service, price: atlasProPrice } : service,
-  );
+  const bacWaterPrice = bacWaterPriceForClient(opts);
+  let next = catalog.filter(service => service.id !== BAC_WATER_ACCOUNT_RATE_ID);
+  if (atlasProPrice !== ATLAS_SAFETY_PRO_PRICE) {
+    next = next.map(service =>
+      service.id === 'atlas_pro' ? { ...service, price: atlasProPrice } : service,
+    );
+  }
+  if (bacWaterPrice != null) {
+    next = [
+      ...next,
+      {
+        id: BAC_WATER_ACCOUNT_RATE_ID,
+        name: 'Bacteriostatic Water',
+        description: 'Account rate for bacteriostatic water testing',
+        price: bacWaterPrice,
+        turnaroundDays: 5,
+        turnaroundLabel: '3–5 business days',
+        vialsRequired: 1,
+        available: false,
+        canBePrimary: false,
+        kind: 'package',
+      },
+    ];
+  }
+  return next;
 }

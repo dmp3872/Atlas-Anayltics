@@ -706,6 +706,10 @@ export function sampleChipLabel(sample: WizardSample, index: number): string {
 }
 
 export function sampleTestPrice(sample: WizardSample, catalog: LabTestService[] = LAB_TEST_SERVICES): number {
+  if (sample.category === 'bac_water') {
+    const accountRate = findTestService('bac_water_account_rate', catalog);
+    if (accountRate) return accountRate.price;
+  }
   if (sample.test_mode === 'atlas_pro') {
     return findTestService('atlas_pro', catalog)?.price ?? ATLAS_PRO_PANEL.price;
   }

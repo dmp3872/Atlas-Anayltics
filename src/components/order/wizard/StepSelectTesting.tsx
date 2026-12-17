@@ -51,6 +51,9 @@ export default function StepSelectTesting({
   catalogError,
 }: Props) {
   // Atlas Pro first; hide inactive legacy packages (e.g. Full QC).
+  const bacWaterAccountPrice = category === 'bac_water'
+    ? findTestService('bac_water_account_rate', catalog)?.price
+    : undefined;
   const packages = [
     ...catalog.filter(t => t.id === 'atlas_pro' && t.available),
     ...catalog.filter(t => t.id === 'full_qc' && t.available),
@@ -124,6 +127,13 @@ export default function StepSelectTesting({
         </div>
       )}
 
+      {bacWaterAccountPrice != null && (
+        <p className="text-sm text-neutral-600">
+          Bacteriostatic water testing on this account is {formatCurrency(bacWaterAccountPrice)} per sample.
+          Other sample types keep their package price.
+        </p>
+      )}
+
       <section>
         <div className="grid md:grid-cols-2 gap-4 items-start">
           {packages.map(test => {
@@ -189,7 +199,11 @@ export default function StepSelectTesting({
 
                   <p className="mt-4 mb-1">
                     <span className="text-3xl font-bold text-black tracking-tight">
-                      {formatCurrency(test.price)}
+                      {formatCurrency(
+                        bacWaterAccountPrice != null && test.kind === 'package'
+                          ? bacWaterAccountPrice
+                          : test.price,
+                      )}
                     </span>
                     <span className="text-sm text-neutral-500 ml-1.5">per sample</span>
                   </p>
