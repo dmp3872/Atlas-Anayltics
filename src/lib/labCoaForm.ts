@@ -993,15 +993,30 @@ export function buildLabResultsFromSample(metadata: OrderSample['metadata'], sam
   };
 }
 
+function coaSummaryRecord(coa: Pick<COA, 'result_summary'>): Record<string, unknown> {
+  return coa.result_summary && typeof coa.result_summary === 'object'
+    ? (coa.result_summary as Record<string, unknown>)
+    : {};
+}
+
+/** Chemist’s saved choice. Undefined when this COA has not recorded one yet. */
+function explicitIncludeFlag(summary: Record<string, unknown>, key: string): boolean | undefined {
+  return typeof summary[key] === 'boolean' ? summary[key] : undefined;
+}
+
 /**
- * Whether sterility belongs on a COA. Order metadata wins; otherwise trust an
- * existing sterility panel (including Pending) or an explicit include flag.
- * Never treat a Pending sterility row as "not included".
+ * Whether sterility belongs on a COA. A saved chemist choice wins. Otherwise
+ * an existing panel or the customer’s order checks it automatically.
  */
 export function resolveIncludeSterility(
   coa: Pick<COA, 'panel_results' | 'result_summary'>,
   sampleMetadata?: OrderSample['metadata'] | null,
 ): boolean {
+  const summary = coaSummaryRecord(coa);
+  const explicit = explicitIncludeFlag(summary, 'include_sterility');
+  if (explicit !== undefined) return explicit;
+  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
+  if (panels.some(p => /steril/i.test(p.panel_name))) return true;
   if (sampleMetadata != null) {
     const orderRef = { metadata: sampleMetadata };
     return (
@@ -1009,12 +1024,6 @@ export function resolveIncludeSterility(
       || sampleIncludesAssay(orderRef, 'sterility_culture')
     );
   }
-  const summary = (coa.result_summary && typeof coa.result_summary === 'object')
-    ? (coa.result_summary as Record<string, unknown>)
-    : {};
-  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
-  if (panels.some(p => /steril/i.test(p.panel_name))) return true;
-  if (typeof summary.include_sterility === 'boolean') return summary.include_sterility;
   if (summary.test_mode === 'atlas_pro' || summary.test_mode === 'full_qc') return true;
   return false;
 }
@@ -1024,15 +1033,14 @@ export function resolveIncludeEndotoxin(
   coa: Pick<COA, 'panel_results' | 'result_summary'>,
   sampleMetadata?: OrderSample['metadata'] | null,
 ): boolean {
+  const summary = coaSummaryRecord(coa);
+  const explicit = explicitIncludeFlag(summary, 'include_endotoxin');
+  if (explicit !== undefined) return explicit;
+  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
+  if (panels.some(p => /endotoxin|lal/i.test(p.panel_name))) return true;
   if (sampleMetadata != null) {
     return sampleIncludesAssay({ metadata: sampleMetadata }, 'endotoxin_usp85');
   }
-  const summary = (coa.result_summary && typeof coa.result_summary === 'object')
-    ? (coa.result_summary as Record<string, unknown>)
-    : {};
-  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
-  if (panels.some(p => /endotoxin|lal/i.test(p.panel_name))) return true;
-  if (typeof summary.include_endotoxin === 'boolean') return summary.include_endotoxin;
   if (summary.test_mode === 'atlas_pro') return true;
   return false;
 }
@@ -1042,15 +1050,14 @@ export function resolveIncludeHeavyMetals(
   coa: Pick<COA, 'panel_results' | 'result_summary'>,
   sampleMetadata?: OrderSample['metadata'] | null,
 ): boolean {
+  const summary = coaSummaryRecord(coa);
+  const explicit = explicitIncludeFlag(summary, 'include_heavy_metals');
+  if (explicit !== undefined) return explicit;
+  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
+  if (panels.some(p => /lead|arsenic|cadmium|mercury|chromium/i.test(p.panel_name))) return true;
   if (sampleMetadata != null) {
     return sampleIncludesAssay({ metadata: sampleMetadata }, 'heavy_metals_icpms');
   }
-  const summary = (coa.result_summary && typeof coa.result_summary === 'object')
-    ? (coa.result_summary as Record<string, unknown>)
-    : {};
-  const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
-  if (panels.some(p => /lead|arsenic|cadmium|mercury|chromium/i.test(p.panel_name))) return true;
-  if (typeof summary.include_heavy_metals === 'boolean') return summary.include_heavy_metals;
   if (summary.test_mode === 'atlas_pro') return true;
   return false;
 }
@@ -1060,13 +1067,18 @@ export function resolveIncludePh(
   coa: Pick<COA, 'panel_results' | 'result_summary'>,
   sampleMetadata?: OrderSample['metadata'] | null,
 ): boolean {
-  if (sampleMetadata != null && sampleIsBacWater(sampleMetadata)) return true;
-  const summary = (coa.result_summary && typeof coa.result_summary === 'object')
-    ? (coa.result_summary as Record<string, unknown>)
-    : {};
+  const summary = coaSummaryRecord(coa);
+  const explicit = explicitIncludeFlag(summary, 'include_ph');
+  if (explicit !== undefined) return explicit;
+  if (summary.ph_only === true) return true;
   const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
   if (panels.some(p => isPhPanel(p.panel_name))) return true;
-  if (typeof summary.include_ph === 'boolean') return summary.include_ph;
+  if (
+    sampleMetadata != null
+    && (sampleIsBacWater(sampleMetadata) || sampleIncludesAssay({ metadata: sampleMetadata }, 'ph'))
+  ) {
+    return true;
+  }
   if (summary.category === 'bac_water') return true;
   const matrix = `${summary.sample_matrix || ''} ${summary.matrix_type || ''}`.toLowerCase();
   if (/\bbac\s*water\b|\bbacteriostatic\b/.test(matrix)) return true;
@@ -1078,16 +1090,18 @@ export function resolveIncludeBenzylPq(
   coa: Pick<COA, 'panel_results' | 'result_summary'>,
   sampleMetadata?: OrderSample['metadata'] | null,
 ): boolean {
-  if (sampleMetadata != null && sampleIsBacWater(sampleMetadata)) return true;
-  const summary = (coa.result_summary && typeof coa.result_summary === 'object')
-    ? (coa.result_summary as Record<string, unknown>)
-    : {};
+  const summary = coaSummaryRecord(coa);
+  const explicit = explicitIncludeFlag(summary, 'include_benzyl_pq');
+  if (explicit !== undefined) return explicit;
   const panels = Array.isArray(coa.panel_results) ? coa.panel_results : [];
   if (panels.some(p => isBenzylPqPanel(p.panel_name))) return true;
-  if (typeof summary.include_benzyl_pq === 'boolean') return summary.include_benzyl_pq;
-  if (summary.category === 'bac_water') return true;
+  if (sampleMetadata != null) {
+    if (sampleIncludesAssay({ metadata: sampleMetadata }, 'benzyl_alcohol_pq')) return true;
+    if (sampleIsBacWater(sampleMetadata) && !sampleIsPhOnlyOrder({ metadata: sampleMetadata })) return true;
+  }
+  if (summary.category === 'bac_water' && summary.ph_only !== true) return true;
   const matrix = `${summary.sample_matrix || ''} ${summary.matrix_type || ''}`.toLowerCase();
-  if (/\bbac\s*water\b|\bbacteriostatic\b/.test(matrix)) return true;
+  if (summary.ph_only !== true && /\bbac\s*water\b|\bbacteriostatic\b/.test(matrix)) return true;
   return false;
 }
 
@@ -1235,7 +1249,6 @@ export function buildLabResultsFromCoa(
   }
 
   const heavyMetals = { ...base.heavyMetals };
-  let includeHeavyMetals = false;
   let sawMetal = false;
   let sawFilledMetal = false;
   let anyMetalFail = false;
@@ -1243,7 +1256,6 @@ export function buildLabResultsFromCoa(
   for (const metal of HEAVY_METAL_NAMES) {
     const row = panels.find(p => p.panel_name === metal);
     if (row) {
-      includeHeavyMetals = true;
       sawMetal = true;
       const result = (row.result || '').trim();
       const pendingText = !result || /^pending$/i.test(result);
@@ -1313,24 +1325,18 @@ export function buildLabResultsFromCoa(
     sterilityProjectedCompletion:
       sterilityMethod === 'culture_14_day' ? sterilityProjectedCompletion : '',
     sterilityPass,
-    includeSterility: sampleMetadata != null ? base.includeSterility : (!!sterilityPanel || base.includeSterility),
+    includeSterility: resolveIncludeSterility(coa, sampleMetadata),
     endotoxinEuMl,
     endotoxinPass,
-    includeEndotoxin: sampleMetadata != null ? base.includeEndotoxin : (!!endotoxinPanel || base.includeEndotoxin),
-    includeHeavyMetals: sampleMetadata != null ? base.includeHeavyMetals : (includeHeavyMetals || base.includeHeavyMetals),
+    includeEndotoxin: resolveIncludeEndotoxin(coa, sampleMetadata),
+    includeHeavyMetals: resolveIncludeHeavyMetals(coa, sampleMetadata),
     heavyMetalsPass,
     heavyMetals,
-    includeFentanyl: sampleMetadata != null ? base.includeFentanyl : (!!fentanylPanel || base.includeFentanyl),
+    includeFentanyl: typeof summary.include_fentanyl === 'boolean'
+      ? summary.include_fentanyl
+      : (!!fentanylPanel || base.includeFentanyl),
     fentanylPass: fentanylPanel ? fentanylPanel.pass !== false : true,
-    includeBenzylPq: sampleMetadata != null
-      ? (base.includeBenzylPq || !!benzylPanel || summary.include_benzyl_pq === true)
-      : (base.includeBenzylPq
-        || !!benzylPanel
-        || summary.include_benzyl_pq === true
-        || summary.category === 'bac_water'
-        || /\bbac\s*water\b|\bbacteriostatic\b/.test(
-          `${summary.sample_matrix || ''} ${summary.matrix_type || ''}`.toLowerCase(),
-        )),
+    includeBenzylPq: resolveIncludeBenzylPq(coa, sampleMetadata),
     benzylAssayNominal: normalizeBenzylAssayNominal(
       summary.benzyl_assay_nominal
       ?? benzylNominalFromSpec(benzylPanel?.specification)
@@ -1353,9 +1359,7 @@ export function buildLabResultsFromCoa(
       const parts = raw.split('·').map(s => s.trim()).filter(Boolean);
       return parts.length > 1 ? parts.slice(1).join(' · ') : '';
     })(),
-    includePh: sampleMetadata != null
-      ? (base.includePh || !!phPanel)
-      : (base.includePh || !!phPanel || summary.include_ph === true),
+    includePh: resolveIncludePh(coa, sampleMetadata),
     phResult: formatPhResult(
       (phPanel?.result && !/^pending\b/i.test(phPanel.result) ? phPanel.result : '')
       || (typeof summary.ph_result === 'string' ? summary.ph_result : ''),
