@@ -1,7 +1,7 @@
 import { Printer } from 'lucide-react';
 import { Order, OrderSample } from '../../lib/types';
 import { ATLAS_SHIP_TO } from '../../lib/shippingLabel';
-import { formatDateTime } from '../../lib/utils';
+import { formatDate, formatDateTime } from '../../lib/utils';
 import { LAB_PRINT_PACK_ENABLED } from '../../lib/labFeatures';
 import { orderedVialCount } from '../../lib/orderCatalog';
 import { downloadZebraPrintPack } from '../../lib/zebraLabels';
@@ -16,7 +16,8 @@ interface Props {
 }
 
 /**
- * One-click print pack: LIMS ID sticker, one label per vial (V1…Vn + QR), receiving receipt.
+ * One-click print pack: one sticker per vial plus a sample sticker.
+ * Each label is LIMS ID, lot, product name, date, and a QR code, scaled to the sticker.
  * "Zebra" downloads the same stickers as a ZPL file for a Zebra label printer.
  * Gated by LAB_PRINT_PACK_ENABLED — flip that flag to hide without deleting.
  */
@@ -45,32 +46,22 @@ export default function PrintPackButton({
     }
 
     const origin = window.location.origin;
-    const lotLine = lot ? `<div class="lot">Lot ${escapeHtml(lot)}</div>` : '';
-    const vialLabels = Array.from({ length: vials }, (_, i) => {
-      const vialNo = `V${i + 1}`;
-      const vialId = `${code}-${vialNo}`;
-      const scanUrl = `${origin}/verify?slug=${encodeURIComponent(code)}&vial=${encodeURIComponent(vialNo)}`;
-      const qrSrc = qrImageUrl(scanUrl, 120);
-      return `
-      <section class="label-sheet">
-        <div class="vial-label">
-          <div class="vial-main">
-            <div class="tiny">ATLAS · ${escapeHtml(vialNo)} OF ${vials}</div>
-            <div class="code">${escapeHtml(code)}</div>
-            <div class="vial-id">${escapeHtml(vialId)}</div>
-            <div class="name">${escapeHtml(name)}</div>
-            ${lotLine}
-            <div class="meta">${escapeHtml(order.order_number)} · ${escapeHtml(order.company_name || '')}</div>
+    const printedOn = formatDate(new Date().toISOString());
+    const scanUrl = `${origin}/verify?slug=${encodeURIComponent(code)}`;
+    const qrSrc = qrImageUrl(scanUrl, 280);
+    const labelCount = vials + 1;
+    const labels = Array.from({ length: labelCount }, () => `
+      <section class="label-page">
+        <article class="label">
+          <div class="copy">
+            <p class="line"><span class="k">LIMS ID</span><span class="v mono">${escapeHtml(code)}</span></p>
+            <p class="line"><span class="k">Lot</span><span class="v mono">${escapeHtml(lot || '—')}</span></p>
+            <p class="line"><span class="k">Product</span><span class="v">${escapeHtml(name)}</span></p>
+            <p class="line"><span class="k">Date</span><span class="v">${escapeHtml(printedOn)}</span></p>
           </div>
-          <div class="vial-qr">
-            <img src="${qrSrc}" width="88" height="88" alt="QR ${escapeHtml(vialId)}" />
-            <div class="tiny qr-caption">Scan LIMS</div>
-          </div>
-        </div>
-      </section>`;
-    }).join('');
-
-    const limsQrSrc = qrImageUrl(`${origin}/verify?slug=${encodeURIComponent(code)}`, 140);
+          <img class="qr" src="${qrSrc}" alt="QR ${escapeHtml(code)}" />
+        </article>
+      </section>`).join('');
 
     const html = `<!DOCTYPE html>
 <html>
@@ -83,62 +74,74 @@ export default function PrintPackButton({
     h1 { font-size: 16px; margin: 0 0 4px; }
     h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .08em; color: #444; }
     .muted { color: #666; font-size: 12px; }
-    .tiny { font-size: 9px; letter-spacing: .14em; color: #555; font-weight: 700; }
-    .sheet { page-break-after: always; border: 1px solid #ccc; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
-    .sticker {
-      width: 320px; border: 2px solid #111; padding: 12px; border-radius: 6px;
-      display: flex; gap: 12px; align-items: center;
+    .sheet { page: receipt; page-break-after: always; border: 1px solid #ccc; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+    .label-page {
+      page: label;
+      width: 3.5in;
+      height: 1.4in;
+      page-break-after: always;
+      break-after: page;
+      overflow: hidden;
+      margin: 0 0 12px;
     }
-    .sticker .code { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 800; letter-spacing: .08em; }
-    .sticker .name { font-size: 13px; font-weight: 700; margin-top: 4px; }
-    .label-sheet { page-break-after: always; margin: 0 0 12px; }
-    .vial-label {
-      width: 3.5in; min-height: 1.4in; border: 2px solid #111; border-radius: 4px;
-      padding: 8px 10px; display: flex; gap: 10px; align-items: center; justify-content: space-between;
+    .label {
+      width: 3.5in;
+      height: 1.4in;
+      box-sizing: border-box;
+      display: flex;
+      align-items: stretch;
+      gap: 0.08in;
+      padding: 0.07in 0.08in 0.07in 0.1in;
+      overflow: hidden;
       background: #fff;
+      border: 1px solid #111;
     }
-    .vial-main { min-width: 0; flex: 1; }
-    .vial-label .code { font-family: ui-monospace, monospace; font-size: 18px; font-weight: 800; letter-spacing: .06em; }
-    .vial-label .vial-id { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 700; margin-top: 2px; }
-    .vial-label .name { font-size: 12px; font-weight: 600; margin-top: 4px; word-break: break-word; }
-    .vial-label .lot { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; margin-top: 2px; }
-    .vial-label .meta { font-size: 10px; color: #555; margin-top: 2px; }
-    .vial-qr { flex-shrink: 0; text-align: center; }
-    .vial-qr img { display: block; width: 88px; height: 88px; background: #fff; }
-    .qr-caption { margin-top: 2px; letter-spacing: .08em; }
+    .copy {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.03in;
+      font-size: 15px;
+      line-height: 1.12;
+    }
+    .line { margin: 0; display: flex; gap: 0.06in; align-items: baseline; min-width: 0; }
+    .k {
+      flex: 0 0 auto;
+      font-size: 0.62em;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #333;
+    }
+    .v { min-width: 0; font-weight: 800; overflow-wrap: anywhere; word-break: break-word; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.01em; }
+    .qr { flex: 0 0 auto; width: 1.15in; height: 1.15in; align-self: center; object-fit: contain; background: #fff; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     td { padding: 4px 0; vertical-align: top; }
     td:first-child { width: 140px; color: #555; }
+    @page { margin: 0.4in; }
+    @page label { size: 3.5in 1.4in; margin: 0; }
+    @page receipt { size: letter; margin: 0.5in; }
     @media print {
-      body { margin: 0; }
-      .sheet, .label-sheet { border: none; page-break-after: always; margin: 0; padding: 0.15in; }
-      .vial-label { border-width: 1.5px; }
+      body { margin: 0; background: #fff; }
+      .sheet { border: none; margin: 0; padding: 0; }
+      .label-page { margin: 0; }
+      .label { border: none; }
       .no-print { display: none !important; }
     }
   </style>
 </head>
 <body>
-  <p class="muted no-print">Print pack for ${escapeHtml(code)} — ${vials} vial label${vials === 1 ? '' : 's'} (V1–V${vials}). Wait for QR codes, then use Print.</p>
+  <p class="muted no-print">Print pack for ${escapeHtml(code)} — ${labelCount} label${labelCount === 1 ? '' : 's'}, each 3.5 × 1.4 in. Text shrinks to fit the sticker. Wait for the QR codes, then use Print.</p>
   <p class="no-print" style="margin:8px 0 16px">
     <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer">Print labels</button>
   </p>
 
-  <section class="sheet">
-    <h2 class="no-print">1 · LIMS ID sticker</h2>
-    <div class="sticker">
-      <div style="flex:1;min-width:0">
-        <div class="tiny muted">ATLAS ANALYTICS · LIMS ID</div>
-        <div class="code">${escapeHtml(code)}</div>
-        <div class="name">${escapeHtml(name)}</div>
-        ${lot ? `<div class="lot" style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;margin-top:4px">Lot ${escapeHtml(lot)}</div>` : ''}
-        <div class="muted">${escapeHtml(order.company_name || '—')} · ${escapeHtml(order.order_number)}</div>
-        <div class="muted" style="margin-top:4px">${vials} vial${vials === 1 ? '' : 's'} · V1–V${vials}</div>
-      </div>
-      <img src="${limsQrSrc}" width="100" height="100" alt="QR ${escapeHtml(code)}" />
-    </div>
-  </section>
-
-  ${vialLabels}
+  ${labels}
 
   <section class="sheet">
     <h2 class="no-print">Receiving receipt</h2>
@@ -149,7 +152,7 @@ export default function PrintPackButton({
       <tr><td>Sample</td><td>${escapeHtml(name)}</td></tr>
       <tr><td>Lot</td><td>${escapeHtml(lot || '—')}</td></tr>
       <tr><td>LIMS ID</td><td>${escapeHtml(code)}</td></tr>
-      <tr><td>Vials</td><td>${vials} (labels V1–V${vials})</td></tr>
+      <tr><td>Vials</td><td>${vials}</td></tr>
       <tr><td>Ship to</td><td>${escapeHtml(ATLAS_SHIP_TO.name)}<br/>${escapeHtml(ATLAS_SHIP_TO.line1)}<br/>${escapeHtml(`${ATLAS_SHIP_TO.city}, ${ATLAS_SHIP_TO.state} ${ATLAS_SHIP_TO.zip}`)}</td></tr>
       ${order.shipping_label_id ? `<tr><td>Prepaid label</td><td>${escapeHtml(order.shipping_label_id)}</td></tr>` : ''}
     </table>
@@ -166,7 +169,18 @@ export default function PrintPackButton({
           });
         }));
       }
+      function fitCopy(copy) {
+        var size = 15;
+        copy.style.fontSize = size + 'px';
+        var guard = 0;
+        while (copy.scrollHeight > copy.clientHeight + 1 && size > 7 && guard < 40) {
+          size -= 0.4;
+          copy.style.fontSize = size + 'px';
+          guard++;
+        }
+      }
       ready().then(function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.copy'), fitCopy);
         setTimeout(function () { window.print(); }, 250);
       });
     })();
@@ -211,7 +225,7 @@ export default function PrintPackButton({
         type="button"
         onClick={printPack}
         className={`btn-outline text-xs py-1.5 gap-1 ${className}`}
-        title={`Print LIMS sticker + ${vials} vial labels (V1–V${vials}) with QR`}
+        title={`Print ${vials + 1} labels: LIMS ID, lot, product, date, and QR`}
       >
         <Printer size={12} /> Print pack
       </button>
@@ -219,7 +233,7 @@ export default function PrintPackButton({
         type="button"
         onClick={downloadZebra}
         className={`btn-outline text-xs py-1.5 gap-1 ${className}`}
-        title="Download LIMS ID + vial labels as a Zebra (ZPL) file"
+        title="Download the same labels as a Zebra (ZPL) file"
       >
         <Printer size={12} /> Zebra labels
       </button>

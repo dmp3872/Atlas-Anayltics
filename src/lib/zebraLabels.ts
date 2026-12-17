@@ -46,66 +46,55 @@ function verifyUrl(input: ZebraPackInput, vialNo?: string): string {
   return `${base}/verify?slug=${code}`;
 }
 
-function limsLabelZpl(input: ZebraPackInput): string {
-  const w = dots(ZEBRA_CONFIG.limsLabel.widthIn);
-  const h = dots(ZEBRA_CONFIG.limsLabel.heightIn);
-  const m = Math.round(h * 0.08);
-  const small = Math.round(h * 0.1);
-  const big = Math.round(h * 0.17);
-  const qr = Math.round(Math.min(w, h) * 0.55);
-  const code = zplText(input.code || 'PENDING', 24);
-  const qrData = verifyUrl(input);
+function printedOn(): string {
+  return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** LIMS ID, lot, product, and date, with type sized to the remaining width beside the QR. */
+function fittedLabelZpl(
+  input: ZebraPackInput,
+  size: { widthIn: number; heightIn: number },
+  copies = 1,
+): string {
+  const w = dots(size.widthIn);
+  const h = dots(size.heightIn);
+  const m = Math.max(4, Math.round(Math.min(w, h) * 0.06));
+  const qrMag = Math.max(2, Math.min(7, Math.floor((h - m * 2) / 28)));
+  const qrDots = qrMag * 24;
+  const textW = Math.max(36, w - qrDots - m * 3);
+  const lines = [
+    zplText(`LIMS ${input.code || 'PENDING'}`, 42),
+    zplText(`LOT ${input.lot || '-'}`, 42),
+    zplText(input.sampleName || 'Sample', 64),
+    zplText(printedOn(), 24),
+  ];
+  const longest = Math.max(...lines.map(line => line.length), 1);
+  let font = Math.floor((h - m * 2 - (lines.length - 1) * 2) / lines.length);
+  while (font > 10 && longest * font * 0.52 > textW) font -= 1;
+  font = Math.max(10, Math.min(font, Math.floor(h * 0.28)));
+  const step = font + 2;
+  const block = step * lines.length;
+  const top = Math.max(m, Math.round((h - block) / 2));
+  const fields = lines.map((line, index) =>
+    `^FO${m},${top + index * step}^A0N,${font},${font}^FD${line}^FS`,
+  );
   return [
     '^XA',
     '^CI28',
     `^PW${w}`,
     `^LL${h}`,
-    `^PQ${Math.max(1, ZEBRA_CONFIG.limsCopies)}`,
-    `^FO${m},${m}^A0N,${small},${small}^FDATLAS ANALYTICS - LIMS ID^FS`,
-    `^FO${m},${m + small + 4}^A0N,${big},${big}^FD${code}^FS`,
-    `^FO${m},${m + small + big + 8}^A0N,${small},${small}^FD${zplText(input.sampleName, 28)}^FS`,
-    ...(input.lot
-      ? [`^FO${m},${m + small * 2 + big + 8}^A0N,${small},${small}^FD${zplText(`Lot ${input.lot}`, 28)}^FS`]
-      : []),
-    `^FO${m},${m + small * (input.lot ? 3 : 2) + big + 10}^A0N,${small},${small}^FD${zplText(`${input.companyName} | ${input.orderNumber}`, 32)}^FS`,
-    `^FO${w - qr - m},${m}^BQN,2,3^FDQA,${qrData}^FS`,
-    '^XZ',
-  ].join('\n');
-}
-
-function vialLabelZpl(input: ZebraPackInput, index: number, total: number): string {
-  const w = dots(ZEBRA_CONFIG.vialLabel.widthIn);
-  const h = dots(ZEBRA_CONFIG.vialLabel.heightIn);
-  const m = Math.round(h * 0.08);
-  const small = Math.round(h * 0.16);
-  const big = Math.round(h * 0.22);
-  const vialNo = `V${index}`;
-  const code = zplText(input.code || 'PENDING', 24);
-  const vialId = zplText(`${input.code || 'PENDING'}-${vialNo}`, 28);
-  const qrData = verifyUrl(input, vialNo);
-  // Slightly taller vial stock when QR is included — still one label per vial.
-  const labelH = Math.max(h, dots(0.75));
-  return [
-    '^XA',
-    '^CI28',
-    `^PW${w}`,
-    `^LL${labelH}`,
-    `^FO${m},${m}^A0N,${small},${small}^FD${vialNo} OF ${total}^FS`,
-    `^FO${m},${m + small + 2}^A0N,${big},${big}^FD${code}^FS`,
-    `^FO${m},${m + small + big + 4}^A0N,${small},${small}^FD${vialId}^FS`,
-    `^FO${m},${m + small * 2 + big + 6}^A0N,${small},${small}^FD${zplText(input.sampleName, 16)}^FS`,
-    ...(input.lot
-      ? [`^FO${m},${m + small * 3 + big + 6}^A0N,${small},${small}^FD${zplText(`Lot ${input.lot}`, 16)}^FS`]
-      : []),
-    `^FO${Math.max(m, w - dots(0.55))},${m}^BQN,2,2^FDQA,${qrData}^FS`,
+    `^PQ${Math.max(1, copies)}`,
+    ...fields,
+    `^FO${w - qrDots - m},${Math.max(m, Math.round((h - qrDots) / 2))}^BQN,2,${qrMag}^FDQA,${verifyUrl(input)}^FS`,
     '^XZ',
   ].join('\n');
 }
 
 export function buildZebraPrintPack(input: ZebraPackInput): string {
   const total = Math.max(1, input.vialCount || 1);
-  const vials = Array.from({ length: total }, (_, i) => vialLabelZpl(input, i + 1, total));
-  return [limsLabelZpl(input), ...vials].join('\n');
+  const lims = fittedLabelZpl(input, ZEBRA_CONFIG.limsLabel, ZEBRA_CONFIG.limsCopies);
+  const vials = Array.from({ length: total }, () => fittedLabelZpl(input, ZEBRA_CONFIG.vialLabel));
+  return [lims, ...vials].join('\n');
 }
 
 export function downloadZebraPrintPack(input: ZebraPackInput, fileStem: string): void {
