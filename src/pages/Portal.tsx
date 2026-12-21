@@ -130,43 +130,6 @@ function panelResultFilled(panel: PanelResult): boolean {
   return !!result && !/^pending\b/i.test(result);
 }
 
-/** Whether filled COA panels already cover an ordered catalog test name. */
-function panelsCoverOrderedTest(testName: string, panels: PanelResult[]): boolean {
-  const filled = panels.filter(panelResultFilled);
-  if (filled.length === 0) return false;
-  const t = testName.toLowerCase();
-
-  if (/heavy\s*metal/.test(t)) {
-    return filled.some(p => isHeavyMetalPanel(p.panel_name));
-  }
-  if (/identity,\s*purity|purity\s*&\s*quantity|identity.*quantity/.test(t)) {
-    const hasId = filled.some(p => /ident/i.test(p.panel_name));
-    const hasPurity = filled.some(p => /purit/i.test(p.panel_name));
-    const hasQty = filled.some(p => /content|quant/i.test(p.panel_name));
-    return hasId && hasPurity && hasQty;
-  }
-  if (/^purity\b/.test(t) || t.includes('hplc')) {
-    return filled.some(p => /purit/i.test(p.panel_name));
-  }
-  if (/sterility/.test(t)) return filled.some(p => /sterility/i.test(p.panel_name));
-  if (/endotoxin/.test(t)) return filled.some(p => /endotoxin/i.test(p.panel_name));
-  if (/fentanyl/.test(t)) return filled.some(p => /fentanyl/i.test(p.panel_name));
-  if (/conformity/.test(t)) {
-    // Conformity folds into content/purity lines on the COA.
-    return filled.some(p => /content|purit|conformity/i.test(p.panel_name));
-  }
-  if (/molecular|weight|\bmw\b/.test(t)) {
-    return filled.some(p => /molecular|weight/i.test(p.panel_name));
-  }
-
-  const short = shortPanelLabel(testName).toLowerCase();
-  return filled.some(p => {
-    const pl = shortPanelLabel(p.panel_name).toLowerCase();
-    const pn = p.panel_name.toLowerCase();
-    return pl === short || pn.includes(t) || t.includes(pl);
-  });
-}
-
 function analysisResultLines(sample: OrderSample): CoaResultLine[] {
   const raw = sample.analysis_results;
   if (!Array.isArray(raw) || raw.length === 0) return [];
@@ -251,68 +214,45 @@ function buildSampleResultLines(
   coa: COA | undefined,
   catalogPanels: TestPanel[],
 ): CoaResultLine[] {
-  const fromAnalysis = analysisResultLines(sample);
-  if (fromAnalysis.length > 0) return fromAnalysis;
-
   const inProgress = sampleStillAnalyzing(sample, coa);
   const coaPanels = Array.isArray(coa?.panel_results) ? coa!.panel_results : [];
   const expected = portalTestsForSample(sample, catalogPanels);
 
-  if (coa && !inProgress) {
-    return coaResultLines(coa, { inProgress: false });
-  }
-
-  if (!coa) {
-    // Finished samples without a certificate yet — don't invent a pending checklist.
-    if (sample.status === 'complete') return [];
-    return expected
-      .filter(test => !/conformity/i.test(test))
-      .map(test => ({
-        key: `p-${test}`,
-        label: shortPanelLabel(test),
+  // Once a certificate exists, its saved panels are the tests the chemist kept.
+  // Do not put tests back from the original order or from older sample analysis.
+  if (coa) {
+    const filled = coaResultLines(coa, { inProgress });
+    if (!inProgress) return filled;
+    const pending = coaPanels
+      .filter(p => !panelResultFilled(p))
+      .map((p, i) => ({
+        key: `sample-coa-p-${i}`,
+        label: shortPanelLabel(p.panel_name),
         value: 'Pending',
         pass: null as boolean | null,
         pending: true,
-      }));
+      }))
+      .filter(p => !filled.some(f => f.label.toLowerCase() === p.label.toLowerCase()));
+    const uniquePending = pending.filter(
+      (p, i) => pending.findIndex(other => other.label.toLowerCase() === p.label.toLowerCase()) === i,
+    );
+    return [...filled, ...uniquePending];
   }
 
-  const filledLines = coaResultLines(coa, { inProgress: true });
-  const pendingLines: CoaResultLine[] = [];
+  const fromAnalysis = analysisResultLines(sample);
+  if (fromAnalysis.length > 0) return fromAnalysis;
 
-  for (const test of expected) {
-    if (/conformity/i.test(test)) continue;
-    if (panelsCoverOrderedTest(test, coaPanels)) continue;
-    const label = shortPanelLabel(test);
-    if (filledLines.some(l => l.label.toLowerCase() === label.toLowerCase())) continue;
-    if (pendingLines.some(l => l.label.toLowerCase() === label.toLowerCase())) continue;
-    pendingLines.push({
+  // Finished samples without a certificate yet — don't invent a pending checklist.
+  if (sample.status === 'complete') return [];
+  return expected
+    .filter(test => !/conformity/i.test(test))
+    .map(test => ({
       key: `p-${test}`,
-      label,
+      label: shortPanelLabel(test),
       value: 'Pending',
-      pass: null,
+      pass: null as boolean | null,
       pending: true,
-    });
-  }
-
-  // Heavy metals: if any filled, also surface remaining empty metals as pending while analyzing.
-  if (coaPanels.some(p => isHeavyMetalPanel(p.panel_name) && panelResultFilled(p))) {
-    const { metals } = partitionCoaPanels(coaPanels);
-    for (const [i, panel] of metals.entries()) {
-      if (panelResultFilled(panel)) continue;
-      const label = shortPanelLabel(panel.panel_name);
-      if (filledLines.some(l => l.label.toLowerCase() === label.toLowerCase())) continue;
-      if (pendingLines.some(l => l.label.toLowerCase() === label.toLowerCase())) continue;
-      pendingLines.push({
-        key: `hm-p-${i}`,
-        label,
-        value: 'Pending',
-        pass: null,
-        pending: true,
-      });
-    }
-  }
-
-  return [...filledLines, ...pendingLines];
+    }));
 }
 
 function ResultLinesList({ lines, previewCount = 5 }: { lines: CoaResultLine[]; previewCount?: number }) {

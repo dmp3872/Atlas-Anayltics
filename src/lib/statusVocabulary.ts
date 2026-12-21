@@ -9,11 +9,11 @@ import { coaWorkflowStage } from './coaWorkflow';
 
 /**
  * Client-facing COA stages — coarser than the staff board.
- * Aligns with order language: In lab → In review → Ready → Published.
+ * Aligns with the workflow: In testing → In review → Ready → Published.
  */
 export const COA_CLIENT_STATUS_LABELS: Record<CoaWorkflowStage, string> = {
   awaiting_info: 'Needs your info',
-  testing_in_progress: 'In lab',
+  testing_in_progress: 'In testing',
   issued: 'In review',
   pending_review: 'In review',
   verified: 'Ready',
