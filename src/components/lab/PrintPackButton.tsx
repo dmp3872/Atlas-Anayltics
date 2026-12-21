@@ -56,7 +56,7 @@ export default function PrintPackButton({
           <div class="copy">
             <p class="line"><span class="k">LIMS ID</span><span class="v mono">${escapeHtml(code)}</span></p>
             <p class="line"><span class="k">Lot</span><span class="v mono">${escapeHtml(lot || '—')}</span></p>
-            <p class="line"><span class="k">Product</span><span class="v">${escapeHtml(name)}</span></p>
+            <p class="line product"><span class="k">Product</span><span class="v">${escapeHtml(name)}</span></p>
             <p class="line"><span class="k">Date</span><span class="v">${escapeHtml(printedOn)}</span></p>
           </div>
           <img class="qr" src="${qrSrc}" alt="QR ${escapeHtml(code)}" />
@@ -105,19 +105,34 @@ export default function PrintPackButton({
       flex-direction: column;
       justify-content: center;
       gap: 0.03in;
-      font-size: 15px;
-      line-height: 1.12;
+      font-size: 22px;
+      line-height: 1.15;
     }
-    .line { margin: 0; display: flex; gap: 0.06in; align-items: baseline; min-width: 0; }
+    .line {
+      margin: 0;
+      display: flex;
+      gap: 0.06in;
+      align-items: baseline;
+      min-width: 0;
+      white-space: nowrap;
+    }
     .k {
-      flex: 0 0 auto;
-      font-size: 0.62em;
+      flex: 0 0 0.72in;
+      font-size: 0.78em;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.02em;
       text-transform: uppercase;
-      color: #333;
+      color: #111;
     }
-    .v { min-width: 0; font-weight: 800; overflow-wrap: anywhere; word-break: break-word; }
+    .v {
+      min-width: 0;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .product .v {
+      font-size: 1.35em;
+      line-height: 1;
+    }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.01em; }
     .qr { flex: 0 0 auto; width: 1.15in; height: 1.15in; align-self: center; object-fit: contain; background: #fff; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -169,11 +184,20 @@ export default function PrintPackButton({
           });
         }));
       }
+      function overflows(copy) {
+        if (copy.scrollHeight > copy.clientHeight + 1) return true;
+        var lines = copy.querySelectorAll('.line');
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].scrollWidth > copy.clientWidth + 1) return true;
+        }
+        return false;
+      }
       function fitCopy(copy) {
-        var size = 15;
+        // Start large, like the redesigned sticker, and shrink only when a line would run off the label.
+        var size = 22;
         copy.style.fontSize = size + 'px';
         var guard = 0;
-        while (copy.scrollHeight > copy.clientHeight + 1 && size > 7 && guard < 40) {
+        while (overflows(copy) && size > 9 && guard < 60) {
           size -= 0.4;
           copy.style.fontSize = size + 'px';
           guard++;
