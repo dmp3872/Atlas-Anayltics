@@ -33,13 +33,27 @@ export function bacWaterPriceForClient(opts?: {
   return BAC_WATER_PRICE_BY_EMAIL[email]!;
 }
 
-export function clientAllowsFreeRetest(email?: string | null): boolean {
-  return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
+/**
+ * Logins whose profile name is Chris Client.
+ * client@atlaslabs.test is the client login. admin@atlaslabs.test is the admin
+ * login that uses the same Chris Client name.
+ */
+const CHRIS_CLIENT_EMAILS = new Set([
+  'client@atlaslabs.test',
+  'admin@atlaslabs.test',
+]);
+
+function isChrisClientEmail(email?: string | null): boolean {
+  return CHRIS_CLIENT_EMAILS.has((email || '').trim().toLowerCase());
 }
 
-/** Manual wire checkout that records the order as paid. client@atlas only. */
+export function clientAllowsFreeRetest(email?: string | null): boolean {
+  return isChrisClientEmail(email);
+}
+
+/** Manual wire checkout that records the order as paid. Chris Client only. */
 export function clientAllowsManualWire(email?: string | null): boolean {
-  return (email || '').trim().toLowerCase() === 'client@atlaslabs.test';
+  return isChrisClientEmail(email);
 }
 
 /** $150 R&D purity and quantity option. client@atlaslabs only. */

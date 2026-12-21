@@ -48,7 +48,7 @@ import BrandedCoaPurchaseModal from '../components/coa/BrandedCoaPurchaseModal';
 import OrderBrandingEditor from '../components/portal/OrderBrandingEditor';
 import { coaAllowsBrandedCopy } from '../lib/coaProfile';
 import FreeRetestButton from '../components/portal/FreeRetestButton';
-import { coaHasFailedResult } from '../lib/freeRetest';
+import { clientAllowsFreeRetest, coaHasFailedResult } from '../lib/freeRetest';
 import { fetchSeenCoaCelebrations, markCoaCelebrationSeen } from '../lib/orderMessages';
 
 type PortalTab = 'home' | 'getting-started' | 'peptide-requests' | 'coas' | 'samples' | 'orders' | 'invoices' | 'payments' | 'account' | 'widget' | 'team';
@@ -795,6 +795,36 @@ export default function Portal() {
                     Certificates of analysis from your Atlas Analytics testing. Extra brand copies appear under Open → Additional.
                   </p>
                 </div>
+                {user && clientAllowsFreeRetest(user.email) && coas.some(coaHasFailedResult) && (
+                  <div className="card p-4 border-amber-200 bg-amber-50/60">
+                    <p className="text-sm font-semibold text-black">Free retest</p>
+                    <p className="text-xs text-neutral-600 mt-0.5">
+                      These certificates have a failed result. Request a free retest to create a $0 order for that item.
+                    </p>
+                    <ul className="mt-3 divide-y divide-amber-100">
+                      {coas.filter(coaHasFailedResult).map(coa => {
+                        const sample = coa.sample_id ? samples.find(s => s.id === coa.sample_id) : undefined;
+                        return (
+                          <li key={coa.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                            <div className="min-w-0">
+                              <Link to={`/coa/${coa.slug}`} className="text-sm font-medium text-brand-700 hover:underline">
+                                {coa.display_name || coa.sample_name}
+                              </Link>
+                              <p className="text-[11px] text-neutral-500 font-mono">{coa.accession_number || coa.slug}</p>
+                            </div>
+                            <FreeRetestButton
+                              email={user.email}
+                              userId={user.id}
+                              coa={coa}
+                              sample={sample}
+                              className="btn-outline text-xs py-1.5 px-3"
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
                 <div className="card overflow-hidden">
                   {coaGroups.length === 0 ? (
                     <div className="p-12 text-center">
@@ -1125,6 +1155,7 @@ export default function Portal() {
                         ) : orderSamples.map(s => {
                           const sampleCoas = coasForSample(s, coas);
                           const coa = sampleCoas[0] ?? matchCoaForSample(s, coas);
+                          const failedSampleCoa = sampleCoas.find(coaHasFailedResult) || (coa && coaHasFailedResult(coa) ? coa : undefined);
                           const meta = s.metadata as {
                             tests_label?: string;
                             batch_number?: string;
@@ -1247,11 +1278,11 @@ export default function Portal() {
                                     <Clock size={12} /> View partial COA
                                   </Link>
                                 )}
-                                {user && coa && coaHasFailedResult(coa) && (
+                                {user && failedSampleCoa && (
                                   <FreeRetestButton
                                     email={user.email}
                                     userId={user.id}
-                                    coa={coa}
+                                    coa={failedSampleCoa}
                                     sample={s}
                                   />
                                 )}
