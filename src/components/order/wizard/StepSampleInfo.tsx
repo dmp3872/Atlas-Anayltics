@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, Copy, Plus, Trash2 } from 'lucide-react';
 import BlendComponentsEditor from '../BlendComponentsEditor';
 import OrderCoaProfileSection from '../OrderCoaProfileSection';
+import SampleTestingPicker from './SampleTestingPicker';
 import {
   LABEL_CLAIM_UNITS,
   OTHER_RESEARCH_MATERIALS,
@@ -65,7 +66,7 @@ export default function StepSampleInfo({
       <div>
         <h2 className="text-xl font-bold text-black">Sample Information</h2>
         <p className="text-sm text-neutral-500 mt-1">
-          Add one or more samples to this laboratory order. Testing selections from step 1 are applied to each sample.
+          Add one or more samples to this laboratory order. Each sample can use its own category and testing.
         </p>
       </div>
 
@@ -145,6 +146,11 @@ export default function StepSampleInfo({
 
             {!isCollapsed && (
               <div className="p-4 space-y-4">
+                <SampleTestingPicker
+                  sample={sample}
+                  catalog={catalog}
+                  onChange={next => updateSample(sample.id, next)}
+                />
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2 relative">
                     <label className="label" htmlFor={`name-${sample.id}`}>Product or sample name</label>

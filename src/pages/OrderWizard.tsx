@@ -253,36 +253,62 @@ export default function OrderWizard() {
     setValidationError('');
   }
 
-  function updateAllSamples(mutator: (s: WizardSample) => WizardSample) {
-    setSamples(prev => prev.map(mutator));
+  function sameTestingSelection(a: WizardSample, b: WizardSample) {
+    return a.primary_test_id === b.primary_test_id
+      && a.test_mode === b.test_mode
+      && !!a.include_fentanyl === !!b.include_fentanyl
+      && (a.conformity_extra || 0) === (b.conformity_extra || 0)
+      && (a.individual_tests || []).join('|') === (b.individual_tests || []).join('|');
+  }
+
+  function updateSharedSamples(
+    matches: (sample: WizardSample, template: WizardSample) => boolean,
+    mutator: (s: WizardSample) => WizardSample,
+  ) {
+    setSamples(prev => {
+      const template = prev[0];
+      if (!template) return prev;
+      return prev.map(sample => (
+        sample.id === template.id || matches(sample, template) ? mutator(sample) : sample
+      ));
+    });
     setValidationError('');
   }
 
   function handleCategoryChange(category: SampleCategory) {
-    updateAllSamples(s => ({ ...s, ...applyCategoryDefaults(category) }));
+    updateSharedSamples(
+      (sample, template) => sample.category === template.category,
+      s => ({ ...s, ...applyCategoryDefaults(category) }),
+    );
   }
 
   function handleOtherMaterialChange(matrix: WizardSample['sample_matrix']) {
-    updateAllSamples(s => ({ ...s, category: 'other', sample_matrix: matrix, is_peptide: false }));
+    updateSharedSamples(
+      (sample, template) => sample.category === template.category && sample.sample_matrix === template.sample_matrix,
+      s => ({ ...s, category: 'other', sample_matrix: matrix, is_peptide: false }),
+    );
   }
 
   function handleSelectPrimary(testId: string) {
-    updateAllSamples(s => ({
+    updateSharedSamples(sameTestingSelection, s => ({
       ...applyPrimaryTest(s, testId),
       conformity_extra: testId === 'atlas_pro' ? s.conformity_extra : 0,
     }));
   }
 
   function handleToggleAlaCarte(testId: string) {
-    updateAllSamples(s => toggleAlaCarteAssay(s, testId));
+    updateSharedSamples(sameTestingSelection, s => toggleAlaCarteAssay(s, testId));
   }
 
   function handleToggleFentanyl(include: boolean) {
-    updateAllSamples(s => ({ ...s, include_fentanyl: include }));
+    updateSharedSamples(sameTestingSelection, s => ({ ...s, include_fentanyl: include }));
   }
 
   function handleConformityExtraChange(count: number) {
-    updateAllSamples(s => ({ ...s, conformity_extra: Math.max(0, Math.round(count)) }));
+    updateSharedSamples(
+      sameTestingSelection,
+      s => ({ ...s, conformity_extra: Math.max(0, Math.round(count)) }),
+    );
   }
 
   function addSample() {
@@ -666,7 +692,18 @@ export default function OrderWizard() {
             const Icon = done ? Check : s.icon;
             return (
               <div key={s.id} className="flex items-center">
-                <div className={`flex flex-col items-center min-w-[72px] sm:min-w-[110px] ${active || done ? 'text-brand-700' : 'text-neutral-400'}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (s.id < step) {
+                      setValidationError('');
+                      setStep(s.id);
+                    }
+                  }}
+                  disabled={s.id > step}
+                  className={`flex flex-col items-center min-w-[72px] sm:min-w-[110px] ${active || done ? 'text-brand-700' : 'text-neutral-400'} disabled:cursor-default`}
+                  aria-current={active ? 'step' : undefined}
+                >
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-colors ${
                     done ? 'border-brand-500 bg-brand-500 text-black' :
                     active ? 'border-brand-500 bg-brand-50 text-brand-800' :
@@ -676,7 +713,7 @@ export default function OrderWizard() {
                   </div>
                   <span className="text-xs font-semibold mt-1.5 text-center">{s.label}</span>
                   <span className="text-[10px] text-neutral-400 hidden sm:block">{s.sub}</span>
-                </div>
+                </button>
                 {i < STEPS.length - 1 && (
                   <div className={`w-8 sm:w-14 h-0.5 mx-1 mb-5 ${step > s.id ? 'bg-brand-500' : 'bg-neutral-200'}`} />
                 )}

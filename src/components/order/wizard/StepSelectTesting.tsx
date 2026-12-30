@@ -69,7 +69,7 @@ export default function StepSelectTesting({
       <div>
         <h2 className="text-2xl font-bold text-black tracking-tight">Choose Test Package</h2>
         <p className="text-sm text-neutral-500 mt-1">
-          Choose your sample type, then a package — or build your own assay list below.
+          Choose your sample type, then a package — or build your own assay list below. Additional samples can use different testing on the next step.
         </p>
       </div>
 
