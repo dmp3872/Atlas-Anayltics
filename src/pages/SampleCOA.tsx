@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import { Order, OrderSample, TestPanel } from '../lib/types';
 import { formatDateTime, SAMPLE_STATUS_LABELS } from '../lib/utils';
 import { expectedPanelNames, sampleProgress } from '../lib/coaPanels';
+import { formatVialSizeLabel } from '../lib/orderCatalog';
 import { useAuth } from '../context/AuthContext';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
@@ -148,7 +149,7 @@ export default function SampleCOA() {
     </>
   );
 
-  const meta = sample.metadata as { batch_number?: string; labeled_content?: string; tests_label?: string } | null;
+  const meta = sample.metadata as { batch_number?: string; labeled_content?: string; tests_label?: string; vial_size?: string } | null;
   const panelNames = expectedPanelNames(sample, panels);
   const done = sample.status === 'complete';
   const progress = sampleProgress(sample.status);
@@ -160,6 +161,7 @@ export default function SampleCOA() {
     { label: 'LIMS ID', value: sample.id.slice(0, 12).toUpperCase() },
     { label: 'Sample Name', value: sample.display_name || sample.sample_name },
     { label: 'Batch Number', value: meta?.batch_number || '—' },
+    { label: 'Vial Size', value: meta?.vial_size ? formatVialSizeLabel(meta.vial_size) : '—' },
     { label: 'Order', value: order?.order_number || '—' },
     { label: 'Received', value: order ? formatDateTime(order.created_at) : formatDateTime(sample.created_at) },
     { label: 'Status', value: SAMPLE_STATUS_LABELS[sample.status] },

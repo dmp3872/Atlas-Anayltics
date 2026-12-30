@@ -43,6 +43,7 @@ import {
   isFillVolumePanel,
 } from './labCoaForm';
 import { compressImageDataUrl } from './imageCompress';
+import { fetchCoaImageRow } from './coaSelect';
 import { resolvePanelPass } from './coaDisplayPanels';
 import { formatLabelClaim } from './orderCatalog';
 import {
@@ -756,7 +757,15 @@ export async function saveCoaPdfPrep(
   prep: CoaPdfPrepPayload,
 ): Promise<{ coa: COA; error: string | null }> {
   // Prefer images from prep, but never blank out vial / chromatogram / watermark already on the COA.
-  const hydrated = hydrateCoaImages(coa);
+  // Workflow rows omit image columns, so reload them before deciding what to keep.
+  const storedImages = await fetchCoaImageRow(coa.id);
+  const hydrated = hydrateCoaImages({
+    ...coa,
+    vial_image: coa.vial_image || storedImages?.vial_image || '',
+    chromatogram_image: coa.chromatogram_image || storedImages?.chromatogram_image || '',
+    hplc_image: coa.hplc_image || storedImages?.hplc_image || '',
+    company_logo: coa.company_logo || storedImages?.company_logo || '',
+  });
 
   // Kanban / list rows omit result_summary — load it so Prepare doesn't wipe prior keys / update_log.
   let priorSummary: Record<string, unknown> =
@@ -782,6 +791,7 @@ export async function saveCoaPdfPrep(
     sterility_result_at: sterilityResultAt,
   };
   const { panel_results, molecular_weight } = applyPrepToCoaPanels(coa, prepWithSterilityDate);
+  // Keep the photo already on the certificate when Prepare saves without a replacement.
   const prepVial = (prep.vial_image || '').trim() || (hydrated.vial_image || '');
   const prepHplc = (
     (prep.hplc_image !== undefined ? prep.hplc_image : '') || hydrated.hplc_image || ''

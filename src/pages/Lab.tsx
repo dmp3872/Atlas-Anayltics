@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   FlaskConical, Plus, Trash2, CheckCircle, AlertCircle, ClipboardList,
@@ -62,7 +62,7 @@ import {
   resolveImageAsDataUrl,
 } from '../lib/coaImages';
 import CoaPdfPrepModal from '../components/lab/CoaPdfPrepModal';
-import { COA_LIST_COLUMNS } from '../lib/coaSelect';
+import { COA_LIST_COLUMNS, fetchCoaImageRow } from '../lib/coaSelect';
 import { useAuth } from '../context/AuthContext';
 import AtlasDigitalCoaCard, { type DigitalCoaAssayResults } from '../components/order/AtlasDigitalCoaCard';
 import InteractiveChromatogram from '../components/coa/InteractiveChromatogram';
@@ -92,6 +92,14 @@ const LAB_TAB_LABELS: Record<LabTab, string> = {
 
 function parseLabTab(value: string | null): LabTab | null {
   return LAB_TABS.includes(value as LabTab) ? (value as LabTab) : null;
+}
+
+function vialSizeFromStored(value: unknown): VialSizeOption | null {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*m?l$/i);
+  if (!match) return null;
+  const candidate = `${match[1]}ml` as VialSizeOption;
+  return VIAL_SIZE_OPTIONS.includes(candidate) ? candidate : null;
 }
 
 const BLANK = {
@@ -175,8 +183,11 @@ export default function Lab() {
   const [workflowCompanyFilter, setWorkflowCompanyFilter] = useState('');
   const [form, setForm] = useState({ ...BLANK });
   const [editingCoaId, setEditingCoaId] = useState<string | null>(null);
+  const editingCoaIdRef = useRef<string | null>(null);
+  editingCoaIdRef.current = editingCoaId;
   const [labResults, setLabResults] = useState<LabCoaResults>({ ...EMPTY_LAB_RESULTS });
   const [vialImage, setVialImage] = useState('');
+  const [vialImageCleared, setVialImageCleared] = useState(false);
   const [chromatographImage, setChromatographImage] = useState('');
   const [chromatogramParsed, setChromatogramParsed] = useState<ParsedChromatogram | null>(null);
   const [clientCompanies, setClientCompanies] = useState<Company[]>([]);
@@ -456,6 +467,7 @@ export default function Lab() {
     const brandHint = meta.brand_names?.[0] || order?.company_name || client?.company_name || '';
     const chemistName = (profile?.full_name || '').trim();
     setEditingCoaId(null);
+    editingCoaIdRef.current = null;
     setForm({
       ...BLANK,
       clientId: s.user_id,
@@ -466,7 +478,7 @@ export default function Lab() {
       companyName: brandHint,
       batchNumber: meta.batch_number ?? '',
       casNumber: cas,
-      vialSize: (VIAL_SIZE_OPTIONS.includes(meta.vial_size as VialSizeOption) ? meta.vial_size : '3ml') as VialSizeOption,
+      vialSize: vialSizeFromStored(meta.vial_size) || '3ml',
       accessionNumber: (s.accession_number || '').trim().toUpperCase(),
       receivedBy: sampleReceivedBy(s) || chemistName,
       receivedDate: isoToLocalDateInput(sampleIntakeAt(s)) || localDateInputValue(),
@@ -478,6 +490,7 @@ export default function Lab() {
     setPreferredBrandName(brandHint);
     setLabResults(buildLabResultsFromSample(s.metadata, s.sample_name));
     setVialImage('');
+    setVialImageCleared(false);
     setChromatographImage('');
     setChromatogramParsed(null);
     setCasSuggestions(cas ? lookupCas(cas) : []);
@@ -562,6 +575,7 @@ export default function Lab() {
     );
     const chemistName = (profile?.full_name || '').trim();
     setEditingCoaId(coa.id);
+    editingCoaIdRef.current = coa.id;
     setForm({
       ...BLANK,
       clientId: coa.user_id,
@@ -572,11 +586,7 @@ export default function Lab() {
       companyName: brandHint,
       batchNumber: coa.batch_number || meta.batch_number || '',
       casNumber: cas,
-      vialSize: (VIAL_SIZE_OPTIONS.includes(vialFromCoa as VialSizeOption)
-        ? vialFromCoa
-        : VIAL_SIZE_OPTIONS.includes(meta.vial_size as VialSizeOption)
-          ? meta.vial_size
-          : '3ml') as VialSizeOption,
+      vialSize: vialSizeFromStored(vialFromCoa) || vialSizeFromStored(meta.vial_size) || '3ml',
       vialsTested: (
         (typeof summary.vials_tested === 'string' && summary.vials_tested.trim())
         || (typeof summary.mean_of_vials_tested === 'string' && summary.mean_of_vials_tested.trim())
@@ -605,7 +615,15 @@ export default function Lab() {
     }
     setLabResults(nextResults);
     setVialImage(coa.vial_image || '');
+    setVialImageCleared(false);
     setChromatographImage(coa.hplc_image || '');
+    // Workflow rows omit image columns. Reload the saved vial photo so Restart
+    // does not open blank and wipe the picture the admin already attached.
+    void fetchCoaImageRow(coa.id).then(images => {
+      if (!images || editingCoaIdRef.current !== coa.id) return;
+      if (images.vial_image) setVialImage(images.vial_image);
+      if (images.hplc_image) setChromatographImage(images.hplc_image);
+    });
     {
       const chrom = (coa.chromatogram_data && typeof coa.chromatogram_data === 'object')
         ? coa.chromatogram_data
@@ -1247,7 +1265,11 @@ export default function Lab() {
       const companyLogo = pickImage(companyLogoRaw, headerLogoRaw);
       const watermarkImage = pickImage(watermarkRawResolved, watermarkRaw);
       const hplcImage = hplcRawResolved;
-      const vialForSave = vialResolved || (vialImage.length <= 400_000 ? vialImage : '');
+      let vialForSave = vialResolved || (vialImage.length <= 400_000 ? vialImage : '');
+      if (editingCoaId && !vialForSave && !vialImageCleared) {
+        const storedImages = await fetchCoaImageRow(editingCoaId);
+        vialForSave = (storedImages?.vial_image || '').trim();
+      }
 
       // Fresh sample row so Matrix Type / Received Date are snapshotted even if the
       // queue list was stale or incomplete.
@@ -1337,8 +1359,9 @@ export default function Lab() {
       );
       const keepVerified = !!existingForEdit && existingStageForEdit === 'verified' && !keepPublished;
       const keepLive = keepPublished || keepVerified;
-      const previousVial = (existingForEdit?.vial_image || '').trim();
-      const formVial = (vialImage || '').trim();
+      const storedForStage = editingCoaId ? await fetchCoaImageRow(editingCoaId) : null;
+      const previousVial = (existingForEdit?.vial_image || storedForStage?.vial_image || '').trim();
+      const formVial = (vialForSave || vialImage || '').trim();
       const vialAdded = !!formVial && formVial !== previousVial;
       // Adding a vial photo starts (or returns) the certificate in In testing.
       // Live published/verified COAs stay where they are.
@@ -1405,6 +1428,7 @@ export default function Lab() {
             received_by: receivedByName,
             ...(resolvedSampleMatrix ? { matrix_type: resolvedSampleMatrix, sample_matrix: resolvedSampleMatrix } : {}),
             category: linkedMeta?.category || '',
+            vial_size: form.vialSize,
             test_mode: linkedMeta?.test_mode || '',
             include_endotoxin: !!resultsForPanels.includeEndotoxin,
             include_heavy_metals: !!resultsForPanels.includeHeavyMetals,
@@ -1537,6 +1561,7 @@ export default function Lab() {
             sample_code: sampleCode,
             received_by: receivedByName,
             ...(resolvedSampleMatrix ? { sample_matrix: resolvedSampleMatrix } : {}),
+            vial_size: form.vialSize,
             ...(form.labeledContent.trim()
               ? {
                   labeled_content: form.labeledContent.trim(),
@@ -1567,6 +1592,7 @@ export default function Lab() {
       setEditingCoaId(null);
       setLabResults({ ...EMPTY_LAB_RESULTS });
       setVialImage('');
+      setVialImageCleared(false);
       setChromatographImage('');
       setChromatogramParsed(null);
       setApplyHeaderLogo(true);
@@ -1815,7 +1841,7 @@ export default function Lab() {
               <p className="text-xs text-neutral-500 bg-neutral-50 border border-atlas-border rounded-md px-3 py-2">
                 {editingCoaId ? (
                   <>
-                    Restarting an existing COA — edits update the same certificate (LIMS ID stays the same), then return it to <strong>Issued</strong> for review.
+                    Restarting an existing COA — edits update the same certificate (LIMS ID stays the same). A newly attached vial photo keeps it in <strong>In testing</strong>.
                   </>
                 ) : (
                   <>
@@ -2891,11 +2917,14 @@ export default function Lab() {
                 <div>
                   <label className="label mb-2 block">Vial photo</label>
                   <p className="text-xs text-neutral-500 mb-2">
-                    Chemist upload. Empty background is auto-cropped. Header logo comes from the client profile above.
+                    Admin or chemist can attach the vial photo here. Empty background is auto-cropped. Header logo comes from the client profile above.
                   </p>
                   <LogoDropzone
                     value={vialImage}
-                    onChange={setVialImage}
+                    onChange={next => {
+                      setVialImage(next);
+                      setVialImageCleared(!next);
+                    }}
                     onError={text => setMsg({ type: 'error', text })}
                     maxBytes={MAX_COA_IMAGE_BYTES}
                     prompt="a vial photo"

@@ -380,6 +380,7 @@ export default function COADetail() {
 
   const vialSize =
     (typeof chrom.vial_size === 'string' && chrom.vial_size.trim())
+      || (typeof summary.vial_size === 'string' && summary.vial_size.trim())
       || '—';
   const matrix =
     (typeof summary.matrix_type === 'string' && summary.matrix_type.trim())

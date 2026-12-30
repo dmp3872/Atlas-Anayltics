@@ -14,7 +14,8 @@ import {
   formatDate, normalizePaymentStatus, ORDER_STATUS_LABELS,
   orderIsPayable, PAYMENT_STATUS_LABELS, SAMPLE_STATUS_LABELS,
 } from '../../lib/utils';
-import { sampleIsRdTesting } from '../../lib/orderCatalog';
+import { formatVialSizeLabel, sampleIsRdTesting } from '../../lib/orderCatalog';
+import { parseSampleMetadata } from '../../lib/coaPanels';
 import RdTestingBadge from './RdTestingBadge';
 
 const ACTIVITY_LABELS: Record<string, string> = {
@@ -229,7 +230,9 @@ export default function ChemistOrderBriefDrawer({ orderId, onClose, onOrderUpdat
                   <p className="text-xs text-neutral-400">No samples on this order.</p>
                 ) : (
                   <ul className="space-y-2">
-                    {samples.map(sample => (
+                    {samples.map(sample => {
+                      const vialSize = (parseSampleMetadata(sample.metadata).vial_size || '').trim();
+                      return (
                       <li key={sample.id} className="text-xs text-neutral-700">
                         <span className="font-semibold text-black">
                           {sample.display_name || sample.sample_name}
@@ -238,11 +241,15 @@ export default function ChemistOrderBriefDrawer({ orderId, onClose, onOrderUpdat
                         {sample.accession_number ? (
                           <span className="font-mono text-neutral-500"> · LIMS {sample.accession_number}</span>
                         ) : null}
+                        {vialSize ? (
+                          <span className="text-neutral-500"> · Vial {formatVialSizeLabel(vialSize)}</span>
+                        ) : null}
                         <span className="text-neutral-500">
                           {' · '}{SAMPLE_STATUS_LABELS[sample.status]}
                         </span>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
               </div>

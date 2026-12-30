@@ -7,6 +7,7 @@ import {
   formatBlendLabel,
   formatLabelClaim,
   formatSampleTests,
+  formatVialSizeLabel,
   formatOrderTurnaround,
   orderTotals,
   sampleLineTotal,
@@ -146,6 +147,7 @@ export default function StepReviewSubmit({
                       <p className="text-xs text-neutral-500 mt-0.5 truncate">
                         {categoryLabel(sample.category)}
                         {sample.batch_number ? ` · Lot ${sample.batch_number}` : ''}
+                        {sample.vial_size ? ` · ${formatVialSizeLabel(sample.vial_size)}` : ''}
                         {' · '}{sampleVialCount(sample, catalog)} vials
                         {' · '}{formatCurrency(sampleLineTotal(sample, companyName, catalog))}
                       </p>
@@ -181,6 +183,10 @@ export default function StepReviewSubmit({
                   <div>
                     <dt className="text-neutral-500 text-xs">Label claim</dt>
                     <dd className="font-medium text-black">{claim || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-500 text-xs">Vial size</dt>
+                    <dd className="font-medium text-black">{sample.vial_size ? formatVialSizeLabel(sample.vial_size) : '—'}</dd>
                   </div>
                   <div>
                     <dt className="text-neutral-500 text-xs">Required vials</dt>
