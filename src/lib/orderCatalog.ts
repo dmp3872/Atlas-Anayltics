@@ -14,6 +14,15 @@ export type SampleMatrix =
   | 'BAC Water'
   | 'Other';
 
+/** Same values the lab Issue form uses, so a size chosen at order time carries through. */
+export const ORDER_VIAL_SIZE_OPTIONS = ['3ml', '5ml', '10ml', '20ml', '30ml'] as const;
+export type OrderVialSize = (typeof ORDER_VIAL_SIZE_OPTIONS)[number];
+
+export function formatVialSizeLabel(size: string): string {
+  const match = (size || '').trim().match(/^(\d+(?:\.\d+)?)\s*m?l$/i);
+  return match ? `${match[1]} mL` : (size || '').trim();
+}
+
 export const SAMPLE_MATRICES: SampleMatrix[] = [
   'Powder',
   'Liquid/Solution',
@@ -604,6 +613,13 @@ export function normalizeWizardSample(sample: Partial<WizardSample> & Pick<Wizar
     merged.individual_tests = (merged.individual_tests || []).filter(id => id !== merged.primary_test_id);
   }
   if (!merged.label_claim_unit) merged.label_claim_unit = 'mg';
+  if (typeof merged.vial_size !== 'string') merged.vial_size = '';
+  else {
+    const match = merged.vial_size.trim().match(/^(\d+(?:\.\d+)?)\s*m?l$/i);
+    merged.vial_size = match && (ORDER_VIAL_SIZE_OPTIONS as readonly string[]).includes(`${match[1]}ml`)
+      ? `${match[1]}ml`
+      : '';
+  }
   if (typeof merged.client_reference !== 'string') merged.client_reference = '';
   if (typeof merged.special_instructions !== 'string') merged.special_instructions = '';
   merged.quantity = 1;
@@ -669,6 +685,7 @@ export function wizardSampleFromOrderSample(input: {
     sample_type: (input.sample_type as WizardSample['sample_type'] | undefined) || undefined,
     category: (typeof meta.category === 'string' ? meta.category : undefined) as WizardSample['category'] | undefined,
     sample_matrix: (typeof meta.sample_matrix === 'string' ? meta.sample_matrix : undefined) as WizardSample['sample_matrix'] | undefined,
+    vial_size: typeof meta.vial_size === 'string' ? meta.vial_size : '',
     ...overrides,
   });
 }
@@ -860,6 +877,7 @@ export function validateSampleInformation(samples: WizardSample[]): string | nul
     if (!s.sample_name.trim()) return `Sample ${i + 1}: enter a product or sample name.`;
     if (!s.batch_number.trim()) return `Sample ${i + 1}: lot / batch number is required.`;
     if (!s.labeled_content.trim()) return `Sample ${i + 1}: label claim is required.`;
+    if (!(s.vial_size || '').trim()) return `Sample ${i + 1}: select a vial size.`;
     if (s.category === 'single_peptide' && !s.peptide_identification.trim()) {
       return `Sample ${i + 1}: compound / analyte is required.`;
     }

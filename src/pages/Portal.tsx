@@ -36,7 +36,7 @@ import OrderShippingChecklist from '../components/order/OrderShippingChecklist';
 import AtlasDigitalCoaCard from '../components/order/AtlasDigitalCoaCard';
 import OrderNotesThread from '../components/order/OrderNotesThread';
 import { assayResultsFromPanels, assayChipStatusesFromPanels, isHeavyMetalPanel, partitionCoaPanels, resolvePanelPass } from '../lib/coaDisplayPanels';
-import { TestMode, wizardSampleFromOrderSample } from '../lib/orderCatalog';
+import { TestMode, formatVialSizeLabel, wizardSampleFromOrderSample } from '../lib/orderCatalog';
 import { trackingStageFromStatuses } from '../lib/orderProjection';
 import { queueNotification } from '../lib/notifications';
 import { hydrateCoaImages } from '../lib/coaImages';
@@ -946,7 +946,7 @@ export default function Portal() {
                             const sampleCoas = coasForSample(s, coas);
                             const coa = sampleCoas[0] ?? matchCoaForSample(s, coas);
                             const order = orders.find(o => o.id === s.order_id);
-                            const meta = s.metadata as { batch_number?: string; labeled_content?: string; tests_label?: string } | null;
+                            const meta = s.metadata as { batch_number?: string; labeled_content?: string; tests_label?: string; vial_size?: string } | null;
                             const lot = meta?.batch_number || coa?.batch_number || '—';
                             const sampleCode = (
                               s.accession_number?.trim()
@@ -980,9 +980,9 @@ export default function Portal() {
                                 </td>
                                 <td className="px-4 py-3 min-w-[9rem]">
                                   <p className="font-semibold text-black text-sm leading-snug">{s.display_name || s.sample_name}</p>
-                                  {meta?.labeled_content && (
+                                  {(meta?.labeled_content || meta?.vial_size) && (
                                     <p className="text-[11px] text-neutral-500 mt-0.5">
-                                      {meta.labeled_content}{meta.tests_label ? ` · ${meta.tests_label}` : ''}
+                                      {[meta.labeled_content, meta.vial_size ? `Vial ${formatVialSizeLabel(meta.vial_size)}` : '', meta.tests_label].filter(Boolean).join(' · ')}
                                     </p>
                                   )}
                                   {sampleCoas.length > 1 && (

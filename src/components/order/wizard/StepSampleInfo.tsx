@@ -5,9 +5,11 @@ import OrderCoaProfileSection from '../OrderCoaProfileSection';
 import SampleTestingPicker from './SampleTestingPicker';
 import {
   LABEL_CLAIM_UNITS,
+  ORDER_VIAL_SIZE_OPTIONS,
   OTHER_RESEARCH_MATERIALS,
   SAMPLE_CATEGORIES,
   SAMPLE_MATRICES,
+  formatVialSizeLabel,
   SampleCategory,
   WizardSample,
   applyCategoryDefaults,
@@ -109,7 +111,7 @@ export default function StepSampleInfo({
                   </span>
                 </div>
                 <p className="text-xs text-neutral-500 mt-1">
-                  Lot {meta.lot} · {meta.tests} · {meta.vials} vial{meta.vials === 1 ? '' : 's'} required · {meta.category}
+                  Lot {meta.lot} · {meta.tests} · {meta.vials} vial{meta.vials === 1 ? '' : 's'} required · {meta.category}{sample.vial_size ? ` · ${formatVialSizeLabel(sample.vial_size)}` : ''}
                 </p>
                 <p className="text-xs text-neutral-400 mt-0.5 truncate">{formatSampleTests(sample, catalog)}</p>
               </button>
@@ -268,6 +270,22 @@ export default function StepSampleInfo({
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="label" htmlFor={`vial-${sample.id}`}>Vial size</label>
+                    <select
+                      id={`vial-${sample.id}`}
+                      className="input-field"
+                      value={sample.vial_size}
+                      onChange={e => updateSample(sample.id, { vial_size: e.target.value })}
+                      required
+                    >
+                      <option value="">Select vial size</option>
+                      {ORDER_VIAL_SIZE_OPTIONS.map(size => (
+                        <option key={size} value={size}>{formatVialSizeLabel(size)}</option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
