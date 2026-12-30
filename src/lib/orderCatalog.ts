@@ -582,8 +582,9 @@ export function netContentSpecificationDisplay(
 }
 
 export function normalizeWizardSample(sample: Partial<WizardSample> & Pick<WizardSample, 'id'>): WizardSample {
-  const base = createEmptySample({ id: sample.id });
-  const merged = { ...base, ...sample };
+  const id = sample.id || Math.random().toString(36).slice(2);
+  const base = createEmptySample({ id });
+  const merged = { ...base, ...sample, id };
   if (!merged.category) {
     if (merged.sample_type === 'blend') merged.category = 'peptide_blend';
     else if (merged.sample_matrix === 'BAC Water') merged.category = 'bac_water';

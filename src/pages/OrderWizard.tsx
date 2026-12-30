@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, ArrowRight, Beaker, Check, ClipboardList, FlaskConical,
@@ -23,6 +23,7 @@ import {
   applyCategoryDefaults,
   applyPrimaryTest,
   createEmptySample,
+  defaultBlendComponents,
   formatLabelClaim,
   mergeCatalogWithDbPanels,
   normalizeWizardSample,
@@ -68,6 +69,7 @@ export default function OrderWizard() {
 
   const [step, setStep] = useState(1);
   const [samples, setSamples] = useState<WizardSample[]>([createEmptySample()]);
+  const draftUserIdRef = useRef<string | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -138,7 +140,14 @@ export default function OrderWizard() {
   }, [user, success, step, samples, notes, promoCode, companyName, selectedCompanyId, profile?.full_name, paymentMethod, paymentPaid]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      draftUserIdRef.current = null;
+      return;
+    }
+    // Token refresh replaces the user object. Reloading the draft then would
+    // put a just-removed sample back before the pending save runs.
+    if (draftUserIdRef.current === user.id) return;
+    draftUserIdRef.current = user.id;
     const draft = loadOrderDraft(user.id);
     if (draft?.samples?.length) {
       setStep(Math.min(3, Math.max(1, draft.step)));
@@ -309,8 +318,26 @@ export default function OrderWizard() {
   }
 
   function removeSample(id: string) {
-    if (samples.length <= 1) return;
-    setSamples(prev => prev.filter(s => s.id !== id));
+    setSamples(prev => {
+      if (prev.length > 1) return prev.filter(s => s.id !== id);
+      const current = prev.find(s => s.id === id) ?? prev[0];
+      if (!current) return [createEmptySample()];
+      // The order still needs one sample. Clear this one instead of ignoring the click.
+      return [createEmptySample({
+        ...current,
+        id: current.id,
+        sample_name: '',
+        display_name: '',
+        batch_number: '',
+        client_reference: '',
+        labeled_content: '',
+        peptide_identification: current.category === 'single_peptide' ? '' : current.peptide_identification,
+        special_instructions: '',
+        blend_components: current.sample_type === 'blend' || current.category === 'peptide_blend'
+          ? defaultBlendComponents()
+          : [],
+      })];
+    });
   }
 
   function selectCoaProfile(company: Company) {
