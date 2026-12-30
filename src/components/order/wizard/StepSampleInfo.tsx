@@ -126,10 +126,9 @@ export default function StepSampleInfo({
                 <button
                   type="button"
                   onClick={() => removeSample(sample.id)}
-                  disabled={samples.length <= 1}
-                  className="p-2 text-neutral-500 hover:text-red-600 disabled:opacity-30 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
-                  aria-label={`Remove sample ${idx + 1}`}
-                  title="Remove sample"
+                  className="p-2 text-neutral-500 hover:text-red-600 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+                  aria-label={samples.length <= 1 ? `Clear sample ${idx + 1}` : `Remove sample ${idx + 1}`}
+                  title={samples.length <= 1 ? 'Clear sample' : 'Remove sample'}
                 >
                   <Trash2 size={16} />
                 </button>
