@@ -37,7 +37,7 @@ export interface ReadinessReport {
 function sampleChecks(sample: WizardSample, index: number): { done: number; total: number; blocking: string[] } {
   const blocking: string[] = [];
   let done = 0;
-  const total = 6;
+  const total = 7;
 
   if (sample.category) done += 1;
   else blocking.push(`Choose a category for Sample ${index + 1}`);
@@ -53,6 +53,9 @@ function sampleChecks(sample: WizardSample, index: number): { done: number; tota
 
   if (sample.labeled_content.trim()) done += 1;
   else blocking.push(`Add a label claim for Sample ${index + 1}`);
+
+  if ((sample.vial_size || '').trim()) done += 1;
+  else blocking.push(`Select a vial size for Sample ${index + 1}`);
 
   const needsCompound =
     sample.category === 'single_peptide'
@@ -135,11 +138,11 @@ export function computeOrderReadiness(
     },
     {
       id: 'sample_info',
-      label: 'Sample name, lot, and label claim',
+      label: 'Sample name, lot, label claim, and vial size',
       done: samples.every(
-        s => s.sample_name.trim() && s.batch_number.trim() && s.labeled_content.trim(),
+        s => s.sample_name.trim() && s.batch_number.trim() && s.labeled_content.trim() && (s.vial_size || '').trim(),
       ),
-      blocking: sampleBlocking.find(b => /name|lot|label/i.test(b)),
+      blocking: sampleBlocking.find(b => /name|lot|label|vial size/i.test(b)),
     },
     {
       id: 'vials',
