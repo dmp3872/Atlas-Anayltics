@@ -18,7 +18,7 @@ import {
 import PriorityBanner from './PriorityBanner';
 import PrintPackButton from './PrintPackButton';
 import { sampleReceivedBy } from '../../lib/services/orderWorkflow';
-import { sampleIsRdTesting } from '../../lib/orderCatalog';
+import { formatVialSizeLabel, sampleIsRdTesting } from '../../lib/orderCatalog';
 import RdTestingBadge from './RdTestingBadge';
 
 export interface ChemistOption {
@@ -319,6 +319,14 @@ export default function TestingQueuePanel({
                         <span className="text-neutral-500">
                           Claim {(meta.labeled_content || '').trim()}
                           {(meta.label_claim_unit || '').trim() ? ` ${(meta.label_claim_unit || '').trim()}` : ' mg'}
+                        </span>
+                      </>
+                    ) : null}
+                    {(meta.vial_size || '').trim() ? (
+                      <>
+                        {' · '}
+                        <span className="text-neutral-500">
+                          Vial {formatVialSizeLabel((meta.vial_size || '').trim())}
                         </span>
                       </>
                     ) : null}

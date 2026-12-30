@@ -13,7 +13,7 @@ import { useAuth } from '../../context/AuthContext';
 import PrintPackButton from './PrintPackButton';
 import { LAB_PRINT_PACK_ENABLED } from '../../lib/labFeatures';
 import { parseSampleMetadata } from '../../lib/coaPanels';
-import { LABEL_CLAIM_UNITS, sampleIsRdTesting } from '../../lib/orderCatalog';
+import { LABEL_CLAIM_UNITS, formatVialSizeLabel, sampleIsRdTesting } from '../../lib/orderCatalog';
 import RdTestingBadge from './RdTestingBadge';
 
 interface Props {
@@ -367,6 +367,7 @@ export default function ReceivingDesk({ orders, samples, clients, onChanged }: P
                         const lot = (meta.batch_number || '').trim();
                         const claim = (meta.labeled_content || '').trim();
                         const claimUnit = (meta.label_claim_unit || '').trim() || 'mg';
+                        const vialSize = (meta.vial_size || '').trim();
                         return (
                         <li
                           key={sample.id}
@@ -390,6 +391,12 @@ export default function ReceivingDesk({ orders, samples, clients, onChanged }: P
                                   <>
                                     {' · '}
                                     <span className="text-neutral-500">Claim {claim}{claimUnit ? ` ${claimUnit}` : ''}</span>
+                                  </>
+                                ) : null}
+                                {vialSize ? (
+                                  <>
+                                    {' · '}
+                                    <span className="text-neutral-500">Vial {formatVialSizeLabel(vialSize)}</span>
                                   </>
                                 ) : null}
                               </p>
